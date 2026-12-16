@@ -21,6 +21,7 @@ import DashboardAdmin from "./pages/admin/DashboardAdmin";
 import DataSantri from "./pages/admin/DataSantri";
 import DataPengajar from "./pages/admin/DataPengajar";
 import DaftarKelas from "./pages/admin/DaftarKelas";
+import KelolaCabang from "./pages/admin/KelolaCabang";
 import PembayaranSPP from "./pages/admin/PembayaranSPP";
 import RaportAdmin from "./pages/admin/RaportAdmin";
 import ProfilAdmin from "./pages/admin/ProfilAdmin";
@@ -55,8 +56,10 @@ const ruteMenu = {
   admin: {
     Beranda: "/admin/dashboard",
     "Data Santri": "/admin/data-santri",
+    "Kelola Cabang": "/admin/kelola-cabang",
     "Data Pengajar": "/admin/data-pengajar",
     "Daftar Kelas": "/admin/daftar-kelas",
+    "Input Nilai": "/admin/input-nilai",
     "Progres Belajar": "/admin/progres-belajar",
     "Pembayaran SPP": "/admin/pembayaran-spp",
     Raport: "/admin/raport",
@@ -178,8 +181,14 @@ function App() {
 
           <Route path="dashboard" element={<DashboardAdmin {...pageProps} />} />
           <Route path="data-santri" element={<DataSantri {...pageProps} />} />
+          <Route path="kelola-cabang" element={<KelolaCabang {...pageProps} />} />
+          <Route path="kelola-cabang/:cabangId" element={<DaftarKelas {...pageProps} />} />
           <Route path="data-pengajar" element={<DataPengajar {...pageProps} />} />
           <Route path="daftar-kelas" element={<DaftarKelas {...pageProps} />} />
+          <Route
+            path="input-nilai"
+            element={<InputNilai {...pageProps} Layout={LayoutAdmin} />}
+          />
 
           <Route path="progres-belajar">
             <Route

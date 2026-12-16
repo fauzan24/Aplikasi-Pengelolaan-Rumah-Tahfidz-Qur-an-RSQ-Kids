@@ -20,7 +20,7 @@ Rute utama:
 | Peran | Rute |
 | --- | --- |
 | Umum | `/login` |
-| Admin | `/admin/dashboard`, `/admin/data-santri` |
+| Admin | `/admin/dashboard`, `/admin/data-santri`, `/admin/kelola-cabang`, `/admin/daftar-kelas`, `/admin/input-nilai` |
 | Pengajar | `/pengajar/dashboard`, `/pengajar/kelas-diampu`, `/pengajar/input-nilai`, `/pengajar/progres-belajar`, `/pengajar/progres-belajar/:santriId`, `/pengajar/raport-santri` |
 | Wali santri | `/walisantri/dashboard`, `/walisantri/pendaftaran`, `/walisantri/progres-belajar`, `/walisantri/pembayaran-spp`, `/walisantri/raport` |
 
@@ -28,4 +28,8 @@ Rute menu admin yang halamannya belum tersedia tetap diarahkan ke dashboard admi
 
 Raport admin dan pengajar dikelola per tahun ajaran dan semester, dengan arsip lama tetap tersedia saat periode diganti. Data raport disimpan bersama di `localStorage` agar halaman wali dapat menampilkan seluruh riwayat raport santri yang terhubung ke akunnya; wali hanya dapat melihat dan mencetak raport.
 
-Halaman Input Nilai pengajar juga menyimpan nilai per tahun ajaran dan semester. Gunakan pemilih periode untuk meninjau atau memperbarui arsip sebelumnya, atau mulai periode penilaian baru tanpa mengubah nilai pada periode lain.
+Halaman Input Nilai admin dan pengajar membaca serta menyimpan nilai per tahun ajaran dan semester melalui API MySQL. Gunakan pemilih periode untuk meninjau atau memperbarui arsip sebelumnya, atau mulai periode penilaian baru tanpa mengubah nilai pada periode lain.
+
+Daftar santri pada Input Nilai mengikuti data santri dari menu Data Santri. Santri yang baru ditambahkan tetap tampil dengan nilai kosong dan catatan nilainya dibuat saat perubahan disimpan.
+
+Kelola data pengajar dan kelas menyimpan perubahan melalui API ke database MySQL. Data yang dimuat dicache di `localStorage` agar halaman admin lain dapat menggunakannya.

@@ -39,6 +39,12 @@ import {
   formatRupiah,
   nominalSPP,
 } from "../../data/pembayaranSPP";
+import { useCabangSantri } from "../../hooks/useCabangSantri";
+import {
+  CABANG_BELUM_DITENTUKAN,
+  cocokCabangSantri,
+  SEMUA_CABANG,
+} from "../../utils/cabangFilter";
 
 function StatusPembayaran({ status }) {
   const warnaStatus = {
@@ -70,7 +76,14 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
   const [pembayaran, setPembayaran] = useState({});
   const [kataKunci, setKataKunci] = useState("");
   const [filterStatus, setFilterStatus] = useState("Semua Status");
+  const [filterCabang, setFilterCabang] = useState(SEMUA_CABANG);
   const [konfirmasiStatus, setKonfirmasiStatus] = useState(null);
+  const {
+    dataCabang,
+    indeksCabangSantri,
+    loading: cabangLoading,
+    error: cabangError,
+  } = useCabangSantri();
 
   const santriDetail = dataSantriSPP.find((santri) => santri.id === santriId);
   const detailPembayaran = santriDetail
@@ -104,8 +117,13 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
         (filterStatus === "Lunas" && santri.statusBulanIni === "Lunas") ||
         (filterStatus === "Belum Lunas" &&
           santri.statusBulanIni !== "Lunas");
+      const cocokCabang = cocokCabangSantri(
+        santri,
+        filterCabang,
+        indeksCabangSantri
+      );
 
-      return cocokKataKunci && cocokStatus;
+      return cocokKataKunci && cocokStatus && cocokCabang;
     });
 
   const ubahStatusPembayaran = (idSantri, bulan, statusSaatIni) => {
@@ -275,18 +293,23 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
               elevation={0}
               sx={{ overflow: "hidden", border: "1px solid", borderColor: "divider" }}
             >
+              {cabangError && (
+                <Alert severity="error" sx={{ m: 2 }}>
+                  Filter cabang tidak tersedia: {cabangError}
+                </Alert>
+              )}
               <Stack
-                direction={{ xs: "column", md: "row" }}
+                direction={{ xs: "column", lg: "row" }}
                 spacing={2}
                 sx={{ p: { xs: 2, sm: 2.5 } }}
               >
                 <TextField
                   size="small"
-                  fullWidth
                   value={kataKunci}
                   onChange={(event) => setKataKunci(event.target.value)}
                   placeholder="Cari berdasarkan nama atau NIS..."
                   aria-label="Cari berdasarkan nama atau NIS"
+                  sx={{ flex: 1, minWidth: { xs: "100%", lg: 260 } }}
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">
@@ -300,12 +323,32 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                   size="small"
                   value={filterStatus}
                   onChange={(event) => setFilterStatus(event.target.value)}
-                  sx={{ minWidth: { xs: "100%", md: 190 } }}
+                  sx={{ minWidth: { xs: "100%", lg: 190 } }}
                   label="Status pembayaran"
                 >
                   {["Semua Status", "Lunas", "Belum Lunas"].map((status) => (
                     <MenuItem key={status} value={status}>
                       {status}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  select
+                  size="small"
+                  label="Cabang"
+                  value={filterCabang}
+                  onChange={(event) => setFilterCabang(event.target.value)}
+                  disabled={cabangLoading || Boolean(cabangError)}
+                  helperText={cabangLoading ? "Memuat daftar cabang..." : ""}
+                  sx={{ minWidth: { xs: "100%", lg: 190 } }}
+                >
+                  <MenuItem value={SEMUA_CABANG}>Semua Cabang</MenuItem>
+                  <MenuItem value={CABANG_BELUM_DITENTUKAN}>
+                    Belum ditentukan
+                  </MenuItem>
+                  {dataCabang.map((cabang) => (
+                    <MenuItem key={cabang.id} value={String(cabang.id)}>
+                      {cabang.nama}
                     </MenuItem>
                   ))}
                 </TextField>

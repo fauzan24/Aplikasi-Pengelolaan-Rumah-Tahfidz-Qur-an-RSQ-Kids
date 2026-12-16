@@ -8,6 +8,8 @@ import {
   DescriptionOutlined,
   Close,
   DashboardOutlined,
+  BusinessOutlined,
+  EditOutlined,
 } from "@mui/icons-material";
 import {
   Box,
@@ -27,8 +29,10 @@ import { Link, NavLink } from "react-router-dom";
 const menuAdmin = [
   { label: "Beranda", to: "/admin/dashboard", icon: DashboardOutlined },
   { label: "Data Santri", to: "/admin/data-santri", icon: PeopleAltOutlined },
+  { label: "Kelola Cabang", to: "/admin/kelola-cabang", icon: BusinessOutlined },
   { label: "Data Pengajar", to: "/admin/data-pengajar", icon: SchoolOutlined },
   { label: "Daftar Kelas", to: "/admin/daftar-kelas", icon: ClassOutlined },
+  { label: "Input Nilai", to: "/admin/input-nilai", icon: EditOutlined },
   { label: "Progres Belajar", to: "/admin/progres-belajar", icon: AssessmentOutlined },
   { label: "Pembayaran SPP", to: "/admin/pembayaran-spp", icon: CreditCardOutlined },
   { label: "Raport", to: "/admin/raport", icon: DescriptionOutlined },

@@ -1,4 +1,6 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+
+const STORAGE_KEY = "data-pengajar-v1";
 
 const dataPengajarAwal = [
   { id: 1, nama: "Ust. Ahmad", jabatan: "Pagi", noHp: "08536342239" },
@@ -9,8 +11,23 @@ const dataPengajarAwal = [
 
 const PengajarContext = createContext(null);
 
+function bacaPengajarTersimpan() {
+  const tersimpan = localStorage.getItem(STORAGE_KEY);
+  if (!tersimpan) return dataPengajarAwal;
+
+  const data = JSON.parse(tersimpan);
+  if (!Array.isArray(data)) {
+    throw new Error("Data pengajar tersimpan harus berupa daftar.");
+  }
+  return data;
+}
+
 export function PengajarProvider({ children }) {
-  const [dataPengajar, setDataPengajar] = useState(dataPengajarAwal);
+  const [dataPengajar, setDataPengajar] = useState(bacaPengajarTersimpan);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(dataPengajar));
+  }, [dataPengajar]);
 
   return (
     <PengajarContext.Provider value={{ dataPengajar, setDataPengajar }}>

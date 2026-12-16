@@ -1,0 +1,20 @@
+USE db_tahfidz_rsq;
+
+CREATE TABLE IF NOT EXISTS cabang (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  nama VARCHAR(100) NOT NULL,
+  alamat VARCHAR(500) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+ALTER TABLE santri
+  ADD COLUMN cabang_id INT NULL,
+  ADD CONSTRAINT fk_santri_cabang
+    FOREIGN KEY (cabang_id) REFERENCES cabang(id)
+    ON DELETE RESTRICT;
+
+ALTER TABLE kelas
+  ADD COLUMN cabang_id INT NULL,
+  ADD CONSTRAINT fk_kelas_cabang
+    FOREIGN KEY (cabang_id) REFERENCES cabang(id)
+    ON DELETE RESTRICT;
