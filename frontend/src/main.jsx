@@ -7,6 +7,7 @@ import App from './App.jsx'
 import { NilaiProvider } from './context/NilaiContext.jsx'
 import { ProgresBelajarProvider } from './context/ProgresBelajarContext.jsx'
 import { PengajarProvider } from './context/PengajarContext.jsx'
+import { KelasProvider } from './context/KelasContext.jsx'
 import { RaportProvider } from './context/RaportContext.jsx'
 import { theme } from './theme/theme.js'
 
@@ -18,9 +19,11 @@ createRoot(document.getElementById('root')).render(
         <NilaiProvider>
           <ProgresBelajarProvider>
             <PengajarProvider>
-              <RaportProvider>
-                <App />
-              </RaportProvider>
+              <KelasProvider>
+                <RaportProvider>
+                  <App />
+                </RaportProvider>
+              </KelasProvider>
             </PengajarProvider>
           </ProgresBelajarProvider>
         </NilaiProvider>

@@ -39,6 +39,12 @@ import {
   EmojiEventsOutlined,
 } from "@mui/icons-material";
 import { useRaport } from "../context/RaportContext";
+import { useCabangSantri } from "../hooks/useCabangSantri";
+import {
+  CABANG_BELUM_DITENTUKAN,
+  cocokCabangSantri,
+  SEMUA_CABANG,
+} from "../utils/cabangFilter";
 
 const getTahunAjaranBerjalan = () => {
   const sekarang = new Date();
@@ -144,6 +150,13 @@ export default function RaportPage({ Layout, ...layoutProps }) {
   const { raport, tambahkanRaport, simpanRaport } = useRaport();
   const [pencarian, setPencarian] = useState("");
   const [filterKelas, setFilterKelas] = useState("Semua");
+  const [filterCabang, setFilterCabang] = useState(SEMUA_CABANG);
+  const {
+    dataCabang,
+    indeksCabangSantri,
+    loading: cabangLoading,
+    error: cabangError,
+  } = useCabangSantri();
   const [tahunAjaran, setTahunAjaran] = useState(getTahunAjaranBerjalan);
   const [semester, setSemester] = useState("Ganjil");
   const [santriTerpilih, setSantriTerpilih] = useState(null);
@@ -188,20 +201,27 @@ export default function RaportPage({ Layout, ...layoutProps }) {
       ),
     [raport, tahunAjaran, semester]
   );
+  const daftarRaportCabang = useMemo(
+    () =>
+      daftarRaport.filter((item) =>
+        cocokCabangSantri(item, filterCabang, indeksCabangSantri)
+      ),
+    [daftarRaport, filterCabang, indeksCabangSantri]
+  );
   const jumlahRaportBelumAda = templateRaport.filter(
     (item) =>
       !daftarRaport.some((tersedia) => tersedia.nis === item.nis)
   ).length;
 
   const daftarSantri = useMemo(() => {
-    return daftarRaport.filter((item) => {
+    return daftarRaportCabang.filter((item) => {
       const cocokPencarian =
         item.nama.toLowerCase().includes(pencarian.toLowerCase()) ||
         item.nis.toLowerCase().includes(pencarian.toLowerCase());
       const cocokKelas = filterKelas === "Semua" || item.kelas === filterKelas;
       return cocokPencarian && cocokKelas;
     });
-  }, [daftarRaport, pencarian, filterKelas]);
+  }, [daftarRaportCabang, pencarian, filterKelas]);
 
   const hitungRataRata = (dataNilai) => {
     if (!dataNilai || !dataNilai.length) return "0.0";
@@ -270,15 +290,16 @@ export default function RaportPage({ Layout, ...layoutProps }) {
             display: "grid",
             gridTemplateColumns: {
               xs: "repeat(1, minmax(0, 1fr))",
-              sm: "repeat(3, minmax(0, 1fr))",
+              sm: "repeat(4, minmax(0, 1fr))",
             },
             gap: 2.5,
           }}
         >
           {[
-            { label: "Total Raport Tersedia", count: `${daftarRaport.length} Santri`, icon: MenuBook, color: "#2E6F40", bg: "#EBF5ED" },
-            { label: "Raport Kelas Pagi", count: `${daftarRaport.filter((x) => x.kelas === "Pagi").length} Santri`, icon: SchoolOutlined, color: "#D97706", bg: "#FEF3C7" },
-            { label: "Raport Kelas Sore", count: `${daftarRaport.filter((x) => x.kelas === "Sore").length} Santri`, icon: EmojiEventsOutlined, color: "#2563EB", bg: "#EFF6FF" },
+            { label: "Total Raport Tersedia", count: `${daftarRaportCabang.length} Santri`, icon: MenuBook, color: "#2E6F40", bg: "#EBF5ED" },
+            { label: "Raport Kelas Pagi", count: `${daftarRaportCabang.filter((x) => x.kelas === "Pagi").length} Santri`, icon: SchoolOutlined, color: "#D97706", bg: "#FEF3C7" },
+            { label: "Raport Kelas Sore", count: `${daftarRaportCabang.filter((x) => x.kelas === "Sore").length} Santri`, icon: EmojiEventsOutlined, color: "#2563EB", bg: "#EFF6FF" },
+            { label: "Raport Kelas Malam", count: `${daftarRaportCabang.filter((x) => x.kelas === "Malam").length} Santri`, icon: EmojiEventsOutlined, color: "#4F46E5", bg: "#EEF2FF" },
           ].map((item) => {
             const Icon = item.icon;
             return (
@@ -343,16 +364,21 @@ export default function RaportPage({ Layout, ...layoutProps }) {
             overflow: "hidden",
           }}
         >
+          {cabangError && (
+            <Alert severity="error" sx={{ m: 2 }}>
+              Filter cabang tidak tersedia: {cabangError}
+            </Alert>
+          )}
           {/* Controls Bar */}
           <Box sx={{ p: { xs: 2, sm: 2.75 }, borderBottom: "1px solid #EEF3ED" }}>
             <Stack spacing={2}>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ sm: "center" }} justifyContent="space-between">
+              <Stack direction={{ xs: "column", lg: "row" }} spacing={2} alignItems={{ lg: "center" }} justifyContent="space-between">
               <TextField
                 size="small"
                 placeholder="Cari nama atau NIS santri..."
                 value={pencarian}
                 onChange={(e) => setPencarian(e.target.value)}
-                sx={{ width: { xs: "100%", sm: 300 } }}
+                sx={{ width: { xs: "100%", lg: 300 } }}
                 InputProps={{
                   startAdornment: (
                     <InputAdornment position="start">
@@ -367,11 +393,32 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                 size="small"
                 value={filterKelas}
                 onChange={(e) => setFilterKelas(e.target.value)}
-                sx={{ minWidth: 160 }}
+                sx={{ minWidth: { xs: "100%", lg: 160 } }}
               >
                 <MenuItem value="Semua">Semua Kelas</MenuItem>
                 <MenuItem value="Pagi">Kelas Pagi</MenuItem>
                 <MenuItem value="Sore">Kelas Sore</MenuItem>
+                <MenuItem value="Malam">Kelas Malam</MenuItem>
+              </TextField>
+              <TextField
+                select
+                size="small"
+                label="Cabang"
+                value={filterCabang}
+                onChange={(event) => setFilterCabang(event.target.value)}
+                disabled={cabangLoading || Boolean(cabangError)}
+                helperText={cabangLoading ? "Memuat daftar cabang..." : ""}
+                sx={{ minWidth: { xs: "100%", lg: 190 } }}
+              >
+                <MenuItem value={SEMUA_CABANG}>Semua Cabang</MenuItem>
+                <MenuItem value={CABANG_BELUM_DITENTUKAN}>
+                  Belum ditentukan
+                </MenuItem>
+                {dataCabang.map((cabang) => (
+                  <MenuItem key={cabang.id} value={String(cabang.id)}>
+                    {cabang.nama}
+                  </MenuItem>
+                ))}
               </TextField>
               </Stack>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ sm: "center" }} justifyContent="space-between">
@@ -519,8 +566,9 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                 {!daftarSantri.length && (
                   <TableRow>
                     <TableCell colSpan={6} align="center" sx={{ py: 5, color: "text.secondary" }}>
-                      Belum ada raport untuk tahun ajaran {tahunAjaran} semester {semester}.
-                      Gunakan tombol di atas untuk membuat raport.
+                        {daftarRaportCabang.length
+                          ? "Tidak ada raport yang sesuai dengan filter cabang, kelas, atau pencarian."
+                          : `Belum ada raport untuk tahun ajaran ${tahunAjaran} semester ${semester}. Gunakan tombol di atas untuk membuat raport.`}
                     </TableCell>
                   </TableRow>
                 )}
@@ -530,7 +578,7 @@ export default function RaportPage({ Layout, ...layoutProps }) {
 
           <Box sx={{ p: 2, px: 3, backgroundColor: "#FCFDFC", borderTop: "1px solid #EEF3ED" }}>
             <Typography variant="caption" color="text.secondary">
-              Menampilkan {daftarSantri.length} dari {daftarRaport.length} santri
+              Menampilkan {daftarSantri.length} dari {daftarRaportCabang.length} santri
             </Typography>
           </Box>
         </Paper>

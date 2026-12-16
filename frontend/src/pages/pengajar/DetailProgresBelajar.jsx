@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowBack,
   Delete,
@@ -39,7 +39,8 @@ import {
 } from "@mui/material";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import LayoutPengajar from "../../components/pengajar/LayoutPengajar";
-import { dataSantriProgres } from "../../data/santriProgres";
+import { createProgres, deleteProgres, updateProgres } from "../../api/progres";
+import { getSantri } from "../../api/santri";
 import { useProgresBelajar } from "../../context/ProgresBelajarContext";
 import { usePengajar } from "../../context/PengajarContext";
 import {
@@ -48,7 +49,7 @@ import {
 } from "../../data/penilaianProgres";
 
 const aspekCards = [
-  { key: "tilawah", label: "Lembar Nilai Tilawah Al-Qur'an", icon: AutoStoriesOutlined, color: "#2E6F40", bg: "#EBF5ED" },
+  { key: "tilawah", label: "Lembar Nilai Tilawah / Iqro", icon: AutoStoriesOutlined, color: "#2E6F40", bg: "#EBF5ED" },
   { key: "hafalan-quran", label: "Lembar Setoran Hafalan Al-Qur'an", icon: MenuBook, color: "#D97706", bg: "#FEF3C7" },
   { key: "hafalan-doa", label: "Lembar Setoran Hafalan Do'a", icon: VolunteerActivismOutlined, color: "#2563EB", bg: "#EFF6FF" },
   { key: "hafalan-hadist", label: "Lembar Penilaian Hadist", icon: EmojiEventsOutlined, color: "#7C3AED", bg: "#F5F3FF" },
@@ -183,6 +184,9 @@ const daftarSuratAlQuran = [
   "An-Nas",
 ];
 
+const daftarIqro = ["Iqro 1", "Iqro 2", "Iqro 3", "Iqro 4", "Iqro 5", "Iqro 6"];
+const daftarPilihanTilawah = [...daftarSuratAlQuran, ...daftarIqro];
+
 const isLembarTilawah = (jenis) => jenis === "tilawah" || jenis === "hafalan-quran";
 
 const tanggalHariIni = () => {
@@ -232,9 +236,42 @@ export default function DetailProgresBelajar({
   const { santriId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { progres, setProgres } = useProgresBelajar();
+  const {
+    progres,
+    setProgres,
+    loading: progresLoading,
+    error: progresError,
+    muatUlang: muatUlangProgres,
+  } = useProgresBelajar();
   const { dataPengajar } = usePengajar();
-  const santri = dataSantriProgres.find((item) => String(item.id) === String(santriId));
+  const [dataSantri, setDataSantri] = useState([]);
+  const [santriLoading, setSantriLoading] = useState(true);
+  const [santriError, setSantriError] = useState("");
+  const [ulangSantri, setUlangSantri] = useState(0);
+  const [aksiError, setAksiError] = useState("");
+  const [menyimpan, setMenyimpan] = useState(false);
+  const santri = dataSantri.find((item) => String(item.id) === String(santriId));
+  useEffect(() => {
+    const controller = new AbortController();
+
+    getSantri(controller.signal)
+      .then((data) => {
+        if (!Array.isArray(data)) {
+          throw new Error("Respons daftar santri tidak valid.");
+        }
+        setDataSantri(data);
+      })
+      .catch((error) => {
+        if (error.name !== "AbortError") {
+          setSantriError(error.message || "Daftar santri gagal dimuat.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSantriLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [ulangSantri]);
   const pengajarAktif = dataPengajar.find(
     (item) => normalisasiNamaPengajar(item.nama) === normalisasiNamaPengajar(pengguna?.nama)
   );
@@ -286,9 +323,9 @@ export default function DetailProgresBelajar({
     setModalOpen(true);
   };
 
-  const simpanForm = (e) => {
+  const simpanForm = async (e) => {
     e.preventDefault();
-    if (!isLembarTilawah(dataEdit.jenis) && !dataEdit.catatan.trim()) return;
+    if (!isLembarTilawah(dataEdit.jenis) && !(dataEdit.catatan || "").trim()) return;
     const dataSimpan = {
       ...dataEdit,
       santriId,
@@ -311,23 +348,83 @@ export default function DetailProgresBelajar({
       dibuatOleh: pengguna?.nama || pengguna?.role || "Pengguna",
     };
 
-    if (isTambah) {
-      setProgres((prev) => [dataSimpan, ...prev]);
-      setToast({ open: true, message: "Data perkembangan berhasil ditambahkan!" });
-    } else {
-      setProgres((prev) =>
-        prev.map((item) => (item.id === dataEdit.id ? dataSimpan : item))
+    setMenyimpan(true);
+    setAksiError("");
+    try {
+      const dataTersimpan = isTambah
+        ? await createProgres(dataSimpan)
+        : await updateProgres(dataSimpan.jenis, dataSimpan.id, dataSimpan);
+      setProgres((sebelumnya) =>
+        isTambah
+          ? [dataTersimpan, ...sebelumnya]
+          : sebelumnya.map((item) =>
+              item.id === dataTersimpan.id ? dataTersimpan : item
+            )
       );
-      setToast({ open: true, message: "Data perkembangan berhasil diperbarui!" });
+      setToast({
+        open: true,
+        message: isTambah
+          ? "Data perkembangan berhasil ditambahkan!"
+          : "Data perkembangan berhasil diperbarui!",
+      });
+      setModalOpen(false);
+    } catch (error) {
+      setAksiError(error.message || "Data perkembangan gagal disimpan.");
+    } finally {
+      setMenyimpan(false);
     }
-    setModalOpen(false);
   };
 
-  const hapusProgres = (id) => {
+  const hapusProgres = async (id) => {
     if (!window.confirm("Hapus catatan progres ini?")) return;
-    setProgres((prev) => prev.filter((item) => item.id !== id));
-    setToast({ open: true, message: "Data perkembangan berhasil dihapus." });
+    setAksiError("");
+    try {
+      await deleteProgres(jenisTerpilih, id);
+      setProgres((sebelumnya) =>
+        sebelumnya.filter((item) => item.id !== id)
+      );
+      setToast({ open: true, message: "Data perkembangan berhasil dihapus." });
+    } catch (error) {
+      setAksiError(error.message || "Data perkembangan gagal dihapus.");
+    }
   };
+
+  if (santriLoading) {
+    return (
+      <Layout onNavigate={onNavigate} onLogout={onLogout}>
+        <Alert severity="info" role="status">Memuat daftar santri...</Alert>
+      </Layout>
+    );
+  }
+
+  if (santriError) {
+    return (
+      <Layout onNavigate={onNavigate} onLogout={onLogout}>
+        <Stack spacing={2} sx={{ p: 3 }}>
+          <Alert
+            severity="error"
+            action={
+              <Button
+                color="inherit"
+                onClick={() => {
+                  setSantriLoading(true);
+                  setSantriError("");
+                  setUlangSantri((sebelumnya) => sebelumnya + 1);
+                }}
+              >
+                Coba lagi
+              </Button>
+            }
+          >
+            Daftar santri gagal dimuat: {santriError}
+          </Alert>
+          <Button startIcon={<ArrowBack />} onClick={() => navigate(-1)}>
+            Kembali
+          </Button>
+        </Stack>
+      </Layout>
+    );
+  }
 
   if (!santri) {
     return (
@@ -345,6 +442,19 @@ export default function DetailProgresBelajar({
   return (
     <Layout onNavigate={onNavigate} onLogout={onLogout}>
       <Stack spacing={3.5} sx={{ width: "100%", maxWidth: 1280, mx: "auto", pb: 4 }}>
+        {progresError && (
+          <Alert
+            severity="error"
+            action={
+              <Button color="inherit" onClick={muatUlangProgres}>
+                Coba lagi
+              </Button>
+            }
+          >
+            Daftar progres belajar gagal dimuat: {progresError}
+          </Alert>
+        )}
+        {aksiError && <Alert severity="error">{aksiError}</Alert>}
         {/* Top Back Navigation */}
         <Box>
           <Button
@@ -528,8 +638,8 @@ export default function DetailProgresBelajar({
                     <TableCell>TAHUN AJARAN</TableCell>
                     <TableCell>SEMESTER</TableCell>
                     <TableCell>HAL</TableCell>
-                    <TableCell>SURAT</TableCell>
-                    <TableCell>AYAT</TableCell>
+                    <TableCell>SURAT / IQRO</TableCell>
+                    <TableCell>AYAT/BARIS</TableCell>
                     <TableCell>NILAI</TableCell>
                     <TableCell>KESALAHAN</TableCell>
                     <TableCell>KETERANGAN</TableCell>
@@ -581,7 +691,13 @@ export default function DetailProgresBelajar({
               </TableHead>
 
               <TableBody>
-                {progresTampil.length > 0 ? progresTampil.map((item, idx) => (
+                {progresLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={isLembarTilawah(jenisTerpilih) ? 13 : jenisTerpilih === "hafalan-doa" ? 11 : jenisTerpilih === "hafalan-hadist" ? 10 : 6} align="center" sx={{ py: 5 }}>
+                      Memuat data progres belajar...
+                    </TableCell>
+                  </TableRow>
+                ) : progresTampil.length > 0 ? progresTampil.map((item, idx) => (
                   <TableRow key={item.id} hover>
                     <TableCell align="center" sx={{ color: "#8E9E90", fontWeight: 600 }}>
                       {idx + 1}
@@ -735,9 +851,9 @@ export default function DetailProgresBelajar({
                     <Autocomplete
                       fullWidth
                       options={
-                        dataEdit?.surah && !daftarSuratAlQuran.includes(dataEdit.surah)
-                          ? [dataEdit.surah, ...daftarSuratAlQuran]
-                          : daftarSuratAlQuran
+                        dataEdit?.surah && !daftarPilihanTilawah.includes(dataEdit.surah)
+                          ? [dataEdit.surah, ...daftarPilihanTilawah]
+                          : daftarPilihanTilawah
                       }
                       value={dataEdit?.surah || null}
                       onChange={(_, surah) => setDataEdit({ ...dataEdit, surah: surah || "" })}
@@ -745,8 +861,8 @@ export default function DetailProgresBelajar({
                         <TextField
                           {...params}
                           required
-                          label="Surat"
-                          placeholder="Cari atau pilih surat"
+                          label="Surat / Iqro"
+                          placeholder="Cari surat atau pilih Iqro"
                         />
                       )}
                     />
@@ -755,8 +871,8 @@ export default function DetailProgresBelajar({
                     <TextField
                       required
                       fullWidth
-                      label="Ayat"
-                      placeholder="Nomor atau rentang ayat"
+                      label="Ayat/Baris"
+                      placeholder="Nomor atau rentang ayat/Baris Iqro"
                       value={dataEdit?.ayat || ""}
                       onChange={(e) => setDataEdit({ ...dataEdit, ayat: e.target.value })}
                     />
@@ -942,15 +1058,20 @@ export default function DetailProgresBelajar({
             </Stack>
           </DialogContent>
           <DialogActions sx={{ p: 3, gap: 1 }}>
-            <Button onClick={() => setModalOpen(false)} sx={{ color: "#6A7D6E" }}>
+            <Button
+              onClick={() => setModalOpen(false)}
+              disabled={menyimpan}
+              sx={{ color: "#6A7D6E" }}
+            >
               Batal
             </Button>
             <Button
               type="submit"
               variant="contained"
+              disabled={menyimpan}
               sx={{ backgroundColor: "#2E6F40", "&:hover": { backgroundColor: "#245A33" } }}
             >
-              Simpan Data
+              {menyimpan ? "Menyimpan..." : "Simpan Data"}
             </Button>
           </DialogActions>
         </Box>

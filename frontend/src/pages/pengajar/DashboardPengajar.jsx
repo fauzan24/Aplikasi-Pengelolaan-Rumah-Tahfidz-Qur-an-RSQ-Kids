@@ -375,6 +375,7 @@ export default function DashboardPengajar({ onLogout, onNavigate }) {
                   <MenuItem value="Semua">Semua Kelas</MenuItem>
                   <MenuItem value="Pagi">Kelas Pagi</MenuItem>
                   <MenuItem value="Sore">Kelas Sore</MenuItem>
+                  <MenuItem value="Malam">Kelas Malam</MenuItem>
                 </TextField>
 
                 <TextField

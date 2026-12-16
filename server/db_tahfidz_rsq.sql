@@ -4,20 +4,33 @@ CREATE DATABASE IF NOT EXISTS db_tahfidz_rsq
 
 USE db_tahfidz_rsq;
 
--- 1. Master santri (mengacu pada DataSantri.jsx & server/index.js)
+-- 1. Cabang operasional
+CREATE TABLE IF NOT EXISTS cabang (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  nama VARCHAR(100) NOT NULL,
+  alamat VARCHAR(500) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- 2. Master santri (mengacu pada DataSantri.jsx & server/index.js)
 CREATE TABLE IF NOT EXISTS santri (
   id VARCHAR(20) PRIMARY KEY,
   nama VARCHAR(100) NOT NULL,
   tempat_lahir VARCHAR(100) NULL,
   tanggal_lahir DATE NULL,
   sekolah VARCHAR(150) NULL,
-  kelas ENUM('Pagi', 'Sore') NOT NULL DEFAULT 'Pagi',
+  kelas ENUM('Pagi', 'Sore', 'Malam') NOT NULL DEFAULT 'Pagi',
+  kelas_id INT NULL,
   status ENUM('Aktif', 'Waiting list', 'Nonaktif') NOT NULL DEFAULT 'Aktif',
   nama_ayah VARCHAR(100) NULL,
   nama_ibu VARCHAR(100) NULL,
   kontak VARCHAR(20) NULL,
   alamat TEXT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  cabang_id INT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_santri_cabang
+    FOREIGN KEY (cabang_id) REFERENCES cabang(id)
+    ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- 2. Akun pengguna & profil (mengacu pada akunDummy.js & halaman Profil*)
@@ -39,7 +52,7 @@ CREATE TABLE IF NOT EXISTS users (
     ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 3. Data pengajar (mengacu pada PengajarContext.jsx & DataPengajar.jsx)
+-- 3. Data pengajar (dikelola melalui API admin)
 CREATE TABLE IF NOT EXISTS pengajar (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id VARCHAR(20) NULL UNIQUE,
@@ -47,25 +60,41 @@ CREATE TABLE IF NOT EXISTS pengajar (
   nama VARCHAR(100) NOT NULL,
   jabatan ENUM('Pagi', 'Sore') NOT NULL DEFAULT 'Pagi',
   no_hp VARCHAR(20) NOT NULL,
+  cabang_id INT NULL,
   bidang VARCHAR(100) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_pengajar_user
     FOREIGN KEY (user_id) REFERENCES users(id)
-    ON DELETE SET NULL
+    ON DELETE SET NULL,
+  CONSTRAINT fk_pengajar_cabang
+    FOREIGN KEY (cabang_id) REFERENCES cabang(id)
+    ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- 4. Daftar kelas (mengacu pada DaftarKelas.jsx & KelasDiampu.jsx)
 CREATE TABLE IF NOT EXISTS kelas (
   id INT AUTO_INCREMENT PRIMARY KEY,
   nama VARCHAR(100) NOT NULL,
-  waktu ENUM('Pagi', 'Sore') NOT NULL,
+  waktu ENUM('Pagi', 'Sore', 'Malam') NOT NULL,
+  cabang_id INT NULL,
   pengajar_id INT NULL,
   jadwal VARCHAR(100) NOT NULL,
   ruangan VARCHAR(100) NOT NULL,
+  CONSTRAINT fk_kelas_cabang
+    FOREIGN KEY (cabang_id) REFERENCES cabang(id)
+    ON DELETE RESTRICT,
   CONSTRAINT fk_kelas_pengajar
     FOREIGN KEY (pengajar_id) REFERENCES pengajar(id)
-    ON DELETE SET NULL
+    ON DELETE SET NULL,
+  UNIQUE KEY uq_kelas_id_cabang (id, cabang_id)
 ) ENGINE=InnoDB;
+
+ALTER TABLE santri
+  ADD KEY idx_santri_kelas_cabang (kelas_id, cabang_id),
+  ADD CONSTRAINT fk_santri_kelas_cabang
+    FOREIGN KEY (kelas_id, cabang_id) REFERENCES kelas(id, cabang_id)
+    ON DELETE RESTRICT
+    ON UPDATE RESTRICT;
 
 -- 5. Pendaftaran santri baru oleh wali (mengacu pada PendaftaranWalisantri.jsx)
 CREATE TABLE IF NOT EXISTS pendaftaran_santri (

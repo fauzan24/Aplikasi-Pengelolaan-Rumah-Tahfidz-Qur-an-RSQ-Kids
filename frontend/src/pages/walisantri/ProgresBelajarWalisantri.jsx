@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AutoStoriesOutlined,
   EmojiEventsOutlined,
@@ -28,7 +28,7 @@ import {
 } from "@mui/material";
 import LayoutWalisantri from "../../components/walisantri/LayoutWalisantri";
 import { useProgresBelajar } from "../../context/ProgresBelajarContext";
-import { dataSantriProgres } from "../../data/santriProgres";
+import { getSantri } from "../../api/santri";
 import {
   dapatkanPeriodeAkademik,
   pilihanNilaiQuran,
@@ -89,13 +89,43 @@ const isLembarTilawah = (jenis) =>
 
 export default function ProgresBelajarWalisantri({ pengguna, onLogout }) {
   const theme = useTheme();
-  const { progres } = useProgresBelajar();
+  const {
+    progres,
+    loading: progresLoading,
+    error: progresError,
+    muatUlang: muatUlangProgres,
+  } = useProgresBelajar();
+  const [dataSantri, setDataSantri] = useState([]);
+  const [santriLoading, setSantriLoading] = useState(true);
+  const [santriError, setSantriError] = useState("");
+  const [ulangSantri, setUlangSantri] = useState(0);
   const [jenisTerpilih, setJenisTerpilih] = useState(null);
   const [periodeTerpilih, setPeriodeTerpilih] = useState(() =>
     dapatkanPeriodeAkademik()
   );
   const santriId = pengguna?.santriId || (pengguna?.id === "WALI001" ? "RSQ006" : null);
-  const santri = dataSantriProgres.find((item) => item.id === santriId);
+  const santri = dataSantri.find((item) => item.id === santriId);
+  useEffect(() => {
+    const controller = new AbortController();
+
+    getSantri(controller.signal)
+      .then((data) => {
+        if (!Array.isArray(data)) {
+          throw new Error("Respons daftar santri tidak valid.");
+        }
+        setDataSantri(data);
+      })
+      .catch((error) => {
+        if (error.name !== "AbortError") {
+          setSantriError(error.message || "Daftar santri gagal dimuat.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSantriLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [ulangSantri]);
   const semuaProgresSantri = santriId
     ? progres.filter((item) => item.santriId === santriId)
     : [];
@@ -250,13 +280,52 @@ export default function ProgresBelajarWalisantri({ pengguna, onLogout }) {
           </Typography>
         </Box>
 
-        {!santri ? (
+        {santriLoading ? (
+          <Alert severity="info" role="status">
+            Memuat daftar santri...
+          </Alert>
+        ) : santriError ? (
+          <Alert
+            severity="error"
+            action={
+              <Button
+                color="inherit"
+                onClick={() => {
+                  setSantriLoading(true);
+                  setSantriError("");
+                  setUlangSantri((sebelumnya) => sebelumnya + 1);
+                }}
+              >
+                Coba lagi
+              </Button>
+            }
+          >
+            Daftar santri gagal dimuat: {santriError}
+          </Alert>
+        ) : !santri ? (
           <Alert severity="info">
             Data santri belum terhubung ke akun wali ini. Silakan hubungi
             administrator untuk menghubungkan akun dengan data santri.
           </Alert>
         ) : (
           <>
+            {progresLoading && (
+              <Alert severity="info" role="status">
+                Memuat data progres belajar...
+              </Alert>
+            )}
+            {progresError && (
+              <Alert
+                severity="error"
+                action={
+                  <Button color="inherit" onClick={muatUlangProgres}>
+                    Coba lagi
+                  </Button>
+                }
+              >
+                Daftar progres belajar gagal dimuat: {progresError}
+              </Alert>
+            )}
             <Paper
               elevation={0}
               sx={{

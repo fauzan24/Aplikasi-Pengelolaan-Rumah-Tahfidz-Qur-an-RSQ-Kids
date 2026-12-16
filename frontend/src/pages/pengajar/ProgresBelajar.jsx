@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import {
+  BusinessOutlined,
   Search,
   ArrowForward,
 } from "@mui/icons-material";
 import {
+  Alert,
   Button,
   InputAdornment,
   MenuItem,
@@ -23,9 +25,14 @@ import {
 } from "@mui/material";
 import { useSearchParams } from "react-router-dom";
 import LayoutPengajar from "../../components/pengajar/LayoutPengajar";
-import { dataSantriProgres } from "../../data/santriProgres";
 import { useProgresBelajar } from "../../context/ProgresBelajarContext";
 import { dapatkanPeriodeAkademik } from "../../data/penilaianProgres";
+import { useCabangSantri } from "../../hooks/useCabangSantri";
+import {
+  CABANG_BELUM_DITENTUKAN,
+  cocokCabangSantri,
+  SEMUA_CABANG,
+} from "../../utils/cabangFilter";
 
 const kategoriProgres = [
   { key: "tilawah", label: "Tilawah" },
@@ -40,7 +47,12 @@ export default function ProgresBelajar({
   onLogout,
   onDetail,
 }) {
-  const { progres } = useProgresBelajar();
+  const {
+    progres,
+    loading: progresLoading,
+    error: progresError,
+    muatUlang: muatUlangProgres,
+  } = useProgresBelajar();
   const [searchParams, setSearchParams] = useSearchParams();
   const periodeSekarang = dapatkanPeriodeAkademik();
   const tahunAjaranTerpilih =
@@ -49,6 +61,15 @@ export default function ProgresBelajar({
     searchParams.get("semester") || periodeSekarang.semester;
   const [keyword, setKeyword] = useState("");
   const [filterKelas, setFilterKelas] = useState("Semua");
+  const [filterCabang, setFilterCabang] = useState(SEMUA_CABANG);
+  const {
+    dataCabang,
+    dataSantri,
+    indeksCabangSantri,
+    loading: cabangLoading,
+    error: cabangError,
+    muatUlang: muatUlangCabangSantri,
+  } = useCabangSantri();
   const tahunAjaranTersedia = useMemo(() => {
     const tahunMulaiSekarang = Number(
       periodeSekarang.tahunAjaran.split("/")[0]
@@ -78,13 +99,21 @@ export default function ProgresBelajar({
 
   const dataTampil = useMemo(() => {
     const cari = keyword.toLowerCase().trim();
-    return dataSantriProgres.filter((santri) => {
+    return dataSantri.filter((santri) => {
       const cocokPencarian =
         santri.nama.toLowerCase().includes(cari) || santri.id.toLowerCase().includes(cari);
       const cocokKelas = filterKelas === "Semua" || santri.kelas === filterKelas;
-      return cocokPencarian && cocokKelas;
+      const cocokCabang = cocokCabangSantri(
+        santri,
+        filterCabang,
+        indeksCabangSantri
+      );
+      return cocokPencarian && cocokKelas && cocokCabang;
     });
-  }, [keyword, filterKelas]);
+  }, [dataSantri, keyword, filterKelas, filterCabang, indeksCabangSantri]);
+  const totalSantriCabang = dataSantri.filter((santri) =>
+    cocokCabangSantri(santri, filterCabang, indeksCabangSantri)
+  ).length;
 
   const progresDalamPeriode = (item) => {
     const periode = dapatkanPeriodeAkademik(item.tanggal);
@@ -117,13 +146,49 @@ export default function ProgresBelajar({
             overflow: "hidden",
           }}
         >
+          {cabangLoading && (
+            <Alert severity="info" role="status" sx={{ m: 2 }}>
+              Memuat daftar santri dan cabang...
+            </Alert>
+          )}
+          {cabangError && (
+            <Alert
+              severity="error"
+              sx={{ m: 2 }}
+              action={
+                <Button color="inherit" size="small" onClick={muatUlangCabangSantri}>
+                  Coba lagi
+                </Button>
+              }
+            >
+              Daftar santri atau cabang gagal dimuat: {cabangError}
+            </Alert>
+          )}
+          {progresLoading && (
+            <Alert severity="info" role="status" sx={{ m: 2 }}>
+              Memuat data progres belajar...
+            </Alert>
+          )}
+          {progresError && (
+            <Alert
+              severity="error"
+              sx={{ m: 2 }}
+              action={
+                <Button color="inherit" size="small" onClick={muatUlangProgres}>
+                  Coba lagi
+                </Button>
+              }
+            >
+              Daftar progres belajar gagal dimuat: {progresError}
+            </Alert>
+          )}
           {/* Controls Bar */}
           <Box sx={{ p: { xs: 2, sm: 2.75 }, borderBottom: "1px solid #EEF3ED" }}>
             <Stack spacing={2}>
               <Stack
-                direction={{ xs: "column", sm: "row" }}
+                direction={{ xs: "column", lg: "row" }}
                 spacing={2}
-                alignItems={{ sm: "center" }}
+                alignItems={{ lg: "center" }}
               >
                 <Typography variant="subtitle2" sx={{ fontWeight: 800, color: "#344638" }}>
                   Periode perkembangan
@@ -155,9 +220,9 @@ export default function ProgresBelajar({
                 </TextField>
               </Stack>
               <Stack
-                direction={{ xs: "column", sm: "row" }}
+                direction={{ xs: "column", lg: "row" }}
                 spacing={2}
-                alignItems={{ sm: "center" }}
+                alignItems={{ xs: "stretch", lg: "center" }}
                 justifyContent="space-between"
               >
                 <TextField
@@ -165,7 +230,7 @@ export default function ProgresBelajar({
                   placeholder="Cari nama atau NIS santri..."
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
-                  sx={{ width: { xs: "100%", sm: 280 } }}
+                  sx={{ width: { xs: "100%", lg: 280 } }}
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">
@@ -179,12 +244,62 @@ export default function ProgresBelajar({
                   size="small"
                   value={filterKelas}
                   onChange={(e) => setFilterKelas(e.target.value)}
-                  sx={{ minWidth: 160 }}
+                  sx={{ minWidth: { xs: "100%", lg: 160 } }}
                 >
                   <MenuItem value="Semua">Semua Kelas</MenuItem>
                   <MenuItem value="Pagi">Kelas Pagi</MenuItem>
                   <MenuItem value="Sore">Kelas Sore</MenuItem>
+                  <MenuItem value="Malam">Kelas Malam</MenuItem>
                 </TextField>
+              </Stack>
+              <Stack spacing={1}>
+                <Stack direction="row" spacing={0.75} alignItems="center">
+                  <BusinessOutlined
+                    sx={{ fontSize: 18, color: "primary.main" }}
+                    aria-hidden="true"
+                  />
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                    Pilih Cabang
+                  </Typography>
+                  {cabangLoading && (
+                    <Typography role="status" variant="caption" color="text.secondary">
+                      Memuat daftar cabang...
+                    </Typography>
+                  )}
+                </Stack>
+                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+                  {[
+                    { id: SEMUA_CABANG, label: "Semua Cabang" },
+                    ...(dataSantri.some((santri) => !santri.cabangId)
+                      ? [{ id: CABANG_BELUM_DITENTUKAN, label: "Belum ditentukan" }]
+                      : []),
+                    ...dataCabang.map((cabang) => ({
+                      id: String(cabang.id),
+                      label: cabang.nama,
+                    })),
+                  ].map((cabang) => {
+                    const active = filterCabang === cabang.id;
+                    return (
+                      <Chip
+                        key={cabang.id}
+                        label={cabang.label}
+                        onClick={() => setFilterCabang(cabang.id)}
+                        clickable
+                        disabled={cabangLoading || Boolean(cabangError)}
+                        aria-pressed={active}
+                        sx={{
+                          minHeight: 44,
+                          fontWeight: 700,
+                          backgroundColor: active ? "primary.main" : "action.hover",
+                          color: active ? "primary.contrastText" : "text.primary",
+                          "&:hover": {
+                            backgroundColor: active ? "primary.dark" : "action.selected",
+                          },
+                        }}
+                      />
+                    );
+                  })}
+                </Box>
               </Stack>
             </Stack>
           </Box>
@@ -204,7 +319,13 @@ export default function ProgresBelajar({
               </TableHead>
 
               <TableBody>
-                {dataTampil.length > 0 ? (
+                {cabangLoading || progresLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={6} align="center" sx={{ py: 6 }}>
+                      Memuat data santri dan progres belajar...
+                    </TableCell>
+                  </TableRow>
+                ) : dataTampil.length > 0 ? (
                   dataTampil.map((santri, idx) => {
                     const initials = santri.nama
                       .split(" ")
@@ -245,7 +366,11 @@ export default function ProgresBelajar({
                         </TableCell>
                         <TableCell>
                           <Chip
-                            label={`Kelas ${santri.kelas}`}
+                            label={
+                              santri.kelasNama
+                                ? `${santri.kelasNama} (${santri.kelasWaktu || santri.kelas})`
+                                : `Belum dipilih (${santri.kelas})`
+                            }
                             size="small"
                             sx={{
                               backgroundColor: santri.kelas === "Pagi" ? "#FEF3C7" : "#EFF6FF",
@@ -319,7 +444,11 @@ export default function ProgresBelajar({
                 ) : (
                   <TableRow>
                     <TableCell colSpan={6} align="center" sx={{ py: 6, color: "#8E9E90" }}>
-                      Santri tidak ditemukan.
+                      {cabangError || progresError
+                        ? "Data belum dapat dimuat."
+                        : dataSantri.length
+                          ? "Santri tidak ditemukan."
+                          : "Belum ada data santri."}
                     </TableCell>
                   </TableRow>
                 )}
@@ -336,7 +465,7 @@ export default function ProgresBelajar({
             }}
           >
             <Typography variant="caption" color="text.secondary">
-              Menampilkan {dataTampil.length} dari {dataSantriProgres.length} santri
+              Menampilkan {dataTampil.length} dari {totalSantriCabang} santri
             </Typography>
           </Box>
         </Paper>
