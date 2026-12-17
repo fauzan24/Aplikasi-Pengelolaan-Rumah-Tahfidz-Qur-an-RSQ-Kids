@@ -22,8 +22,6 @@ import {
   MenuItem,
   Chip,
   Avatar,
-  Tabs,
-  Tab,
   Snackbar,
   Alert,
 } from "@mui/material";
@@ -37,8 +35,11 @@ import {
 import LayoutPengajar from "../../components/pengajar/LayoutPengajar";
 import { createNilaiPeriode, getNilai, saveNilaiPeriode } from "../../api/nilai";
 import { useNilai } from "../../context/NilaiContext";
+import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 import { useCabangSantri } from "../../hooks/useCabangSantri";
+import { useKelasCabang } from "../../hooks/useKelasCabang";
 import { gabungkanNilaiSantri } from "../../utils/nilaiRoster";
+import { cocokKelasSantri } from "../../utils/kelasFilter";
 import {
   CABANG_BELUM_DITENTUKAN,
   cocokCabangSantri,
@@ -106,15 +107,6 @@ const hitungRataRata = (item) => {
   return (total / nilaiValid.length).toFixed(1);
 };
 
-const getPeriodeBerjalan = () => {
-  const sekarang = new Date();
-  const tahunMulai = sekarang.getMonth() >= 6 ? sekarang.getFullYear() : sekarang.getFullYear() - 1;
-  return {
-    tahunAjaran: `${tahunMulai}/${tahunMulai + 1}`,
-    semester: sekarang.getMonth() >= 6 ? "Ganjil" : "Genap",
-  };
-};
-
 const getPredikat = (score) => {
   const num = Number(score);
   return (
@@ -154,16 +146,20 @@ export default function InputNilai({
   Layout = LayoutPengajar,
 }) {
   const { nilai, setNilai } = useNilai();
-  const periodeBerjalan = getPeriodeBerjalan();
+  const {
+    periode: periodeBerjalan,
+    loading: periodeLoading,
+    error: periodeError,
+    muatUlang: muatUlangPeriode,
+  } = usePeriodeAkademik();
   const [nilaiMemuat, setNilaiMemuat] = useState(true);
   const [nilaiError, setNilaiError] = useState("");
   const [aksiError, setAksiError] = useState("");
   const [nilaiMenyimpan, setNilaiMenyimpan] = useState(false);
   const [ulangMuat, setUlangMuat] = useState(0);
-  const [tahunAjaran, setTahunAjaran] = useState(periodeBerjalan.tahunAjaran);
-  const [semester, setSemester] = useState(periodeBerjalan.semester);
+  const [tahunAjaranPilihan, setTahunAjaranPilihan] = useState("");
+  const [semesterPilihan, setSemesterPilihan] = useState("");
   const [keyword, setKeyword] = useState("");
-  const [filterKelas, setFilterKelas] = useState("Semua");
   const [filterCabang, setFilterCabang] = useState(SEMUA_CABANG);
   const {
     dataCabang,
@@ -173,6 +169,27 @@ export default function InputNilai({
     error: cabangError,
     muatUlang: muatUlangCabangSantri,
   } = useCabangSantri();
+  const {
+    kelasTersedia,
+    opsiFilterKelas,
+    filterKelas,
+    setFilterKelas,
+    loading: kelasLoading,
+    error: kelasError,
+    muatUlang: muatUlangKelas,
+  } = useKelasCabang(filterCabang);
+  const tahunAjaran = tahunAjaranPilihan || periodeBerjalan?.tahunAjaran || "";
+  const semester = semesterPilihan || periodeBerjalan?.semester || "";
+  const periodeDiarsipkan =
+    periodeBerjalan?.arsipTahunAjaran.includes(tahunAjaran) ||
+    periodeBerjalan?.arsipPeriode?.some(
+      (item) => item.tahunAjaran === tahunAjaran && item.semester === semester
+    );
+  const periodeBisaDiubah =
+    Boolean(periodeBerjalan) &&
+    !periodeDiarsipkan &&
+    tahunAjaran === periodeBerjalan.tahunAjaran &&
+    semester === periodeBerjalan.semester;
   const [modeEdit, setModeEdit] = useState(false);
   const [draftNilai, setDraftNilai] = useState([]);
   const [santriHapus, setSantriHapus] = useState(null);
@@ -195,16 +212,10 @@ export default function InputNilai({
   }, [setNilai, ulangMuat]);
 
   const tahunAjaranTersedia = useMemo(() => {
-    const tahunMulaiBerjalan = Number(periodeBerjalan.tahunAjaran.slice(0, 4));
-    const tahun = new Set(
-      Array.from({ length: 7 }, (_, index) => {
-        const tahunMulai = tahunMulaiBerjalan + index - 4;
-        return `${tahunMulai}/${tahunMulai + 1}`;
-      })
-    );
+    const tahun = new Set(periodeBerjalan ? [periodeBerjalan.tahunAjaran] : []);
     nilai.forEach((item) => tahun.add(item.tahunAjaran));
     return [...tahun].sort((a, b) => b.localeCompare(a));
-  }, [nilai, periodeBerjalan.tahunAjaran]);
+  }, [nilai, periodeBerjalan]);
 
   const nilaiPeriodeTersimpan = useMemo(
     () =>
@@ -242,7 +253,7 @@ export default function InputNilai({
     return dataTampil.filter((item) => {
       const cocokPencarian =
         item.nama.toLowerCase().includes(kata) || item.nis.toLowerCase().includes(kata);
-      const cocokKelas = filterKelas === "Semua" || item.kelas === filterKelas;
+      const cocokKelas = cocokKelasSantri(item, filterKelas, kelasTersedia);
       const cocokCabang = cocokCabangSantri(
         item,
         filterCabang,
@@ -256,6 +267,7 @@ export default function InputNilai({
     modeEdit,
     keyword,
     filterKelas,
+    kelasTersedia,
     filterCabang,
     indeksCabangSantri,
   ]);
@@ -367,7 +379,7 @@ export default function InputNilai({
     if (cabangError) muatUlangCabangSantri();
   };
 
-  const errorPemuatan = [nilaiError, cabangError].filter(Boolean).join(" ");
+  const errorPemuatan = [periodeError, nilaiError, cabangError].filter(Boolean).join(" ");
 
   return (
     <Layout onLogout={onLogout} onNavigate={onNavigate}>
@@ -383,13 +395,20 @@ export default function InputNilai({
         </Box>
 
         {/* Paper Container */}
-        {nilaiMemuat || cabangLoading ? (
+        {periodeLoading || nilaiMemuat || cabangLoading ? (
           <Alert severity="info">Memuat nilai dan daftar santri dari database...</Alert>
         ) : errorPemuatan ? (
           <Alert
             severity="error"
             action={
-              <Button color="inherit" size="small" onClick={ulangiPemuatan}>
+              <Button
+                color="inherit"
+                size="small"
+                onClick={() => {
+                  if (periodeError) muatUlangPeriode();
+                  ulangiPemuatan();
+                }}
+              >
                 Coba lagi
               </Button>
             }
@@ -411,43 +430,130 @@ export default function InputNilai({
               Operasi nilai gagal: {aksiError}
             </Alert>
           )}
+          {!periodeBisaDiubah && (
+            <Alert severity="info" sx={{ m: 2 }}>
+              Periode {tahunAjaran}, Semester {semester} adalah arsip baca-saja.
+            </Alert>
+          )}
+          {kelasError && (
+            <Alert
+              severity="error"
+              sx={{ m: 2 }}
+              action={
+                <Button color="inherit" size="small" onClick={muatUlangKelas}>
+                  Coba lagi
+                </Button>
+              }
+            >
+              Daftar kelas gagal dimuat: {kelasError}
+            </Alert>
+          )}
           {/* Controls Bar */}
           <Box sx={{ p: { xs: 2, sm: 2.75 }, borderBottom: "1px solid #EEF3ED" }}>
             <Stack spacing={2}>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} justifyContent="space-between">
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                  <TextField
-                    select
-                    size="small"
-                    label="Tahun Ajaran"
-                    value={tahunAjaran}
-                    onChange={(event) => setTahunAjaran(event.target.value)}
-                    disabled={modeEdit}
-                    sx={{ minWidth: 160 }}
-                  >
-                    {tahunAjaranTersedia.map((tahun) => (
-                      <MenuItem key={tahun} value={tahun}>{tahun}</MenuItem>
-                    ))}
-                  </TextField>
-                  <TextField
-                    select
-                    size="small"
-                    label="Semester"
-                    value={semester}
-                    onChange={(event) => setSemester(event.target.value)}
-                    disabled={modeEdit}
-                    sx={{ minWidth: 130 }}
-                  >
-                    <MenuItem value="Ganjil">Ganjil</MenuItem>
-                    <MenuItem value="Genap">Genap</MenuItem>
-                  </TextField>
-                </Stack>
-                <Stack direction="row" spacing={1} justifyContent="flex-end">
-                  {!nilaiPeriodeTersimpan.length && dataSantri.length > 0 && (
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: {
+                    xs: "repeat(2, minmax(0, 1fr))",
+                    lg: "minmax(130px, 150px) minmax(120px, 140px) minmax(160px, 210px) minmax(180px, 1fr) minmax(130px, max-content)",
+                  },
+                  gap: 1.5,
+                }}
+              >
+                <TextField
+                  select
+                  fullWidth
+                  size="small"
+                  label="Tahun Ajaran"
+                  value={tahunAjaran}
+                  onChange={(event) => setTahunAjaranPilihan(event.target.value)}
+                  disabled={modeEdit}
+                  sx={{
+                    minWidth: 0,
+                    "& .MuiInputBase-root": { minHeight: 44 },
+                  }}
+                >
+                  {tahunAjaranTersedia.map((tahun) => (
+                    <MenuItem key={tahun} value={tahun}>{tahun}</MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  select
+                  fullWidth
+                  size="small"
+                  label="Semester"
+                  value={semester}
+                  onChange={(event) => setSemesterPilihan(event.target.value)}
+                  disabled={modeEdit}
+                  sx={{
+                    minWidth: 0,
+                    "& .MuiInputBase-root": { minHeight: 44 },
+                  }}
+                >
+                  <MenuItem value="Ganjil">Ganjil</MenuItem>
+                  <MenuItem value="Genap">Genap</MenuItem>
+                </TextField>
+                <TextField
+                  select
+                  fullWidth
+                  size="small"
+                  label="Kelas"
+                  value={filterKelas}
+                  onChange={(event) => setFilterKelas(event.target.value)}
+                  disabled={kelasLoading || Boolean(kelasError)}
+                  helperText={kelasLoading ? "Memuat daftar kelas..." : ""}
+                  sx={{
+                    minWidth: 0,
+                    "& .MuiInputBase-root": { minHeight: 44 },
+                  }}
+                >
+                  <MenuItem value="Semua">Semua Kelas</MenuItem>
+                  {opsiFilterKelas.map((opsi) => (
+                    <MenuItem key={opsi.value} value={opsi.value}>
+                      {opsi.label}
+                    </MenuItem>
+                  ))}
+                  {!opsiFilterKelas.length && !kelasLoading && (
+                    <MenuItem disabled>Belum ada kelas di cabang ini</MenuItem>
+                  )}
+                </TextField>
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Cari santri"
+                  placeholder="Cari nama atau NIS santri..."
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  sx={{
+                    minWidth: 0,
+                    "& .MuiInputBase-root": { minHeight: 44 },
+                  }}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Search sx={{ color: "#8E9E90", fontSize: 20 }} />
+                      </InputAdornment>
+                    ),
+                  }}
+                />
+                <Stack
+                  direction="row"
+                  useFlexGap
+                  spacing={1}
+                  sx={{
+                    width: "100%",
+                    minWidth: 0,
+                    flexWrap: "wrap",
+                    justifyContent: { xs: "flex-start", lg: "flex-end" },
+                  }}
+                >
+                  {!nilaiPeriodeTersimpan.length && nilaiPeriode.length > 0 && (
                     <Button
                       variant="outlined"
                       onClick={mulaiPenilaianPeriode}
-                      disabled={modeEdit || nilaiMenyimpan}
+                      disabled={modeEdit || nilaiMenyimpan || !periodeBisaDiubah}
+                      sx={{ minHeight: 44, whiteSpace: "nowrap" }}
                     >
                       Mulai Penilaian Periode Ini
                     </Button>
@@ -459,7 +565,7 @@ export default function InputNilai({
                         startIcon={<Close />}
                         onClick={batalkanEdit}
                         disabled={nilaiMenyimpan}
-                        sx={{ color: "#6A7D6E", borderColor: "#D5DED5" }}
+                        sx={{ minHeight: 44, color: "#6A7D6E", borderColor: "#D5DED5" }}
                       >
                         Batal
                       </Button>
@@ -467,8 +573,9 @@ export default function InputNilai({
                         variant="contained"
                         startIcon={<SaveOutlined />}
                         onClick={simpanNilai}
-                        disabled={nilaiMenyimpan}
+                        disabled={nilaiMenyimpan || !periodeBisaDiubah}
                         sx={{
+                          minHeight: 44,
                           backgroundColor: "#2E6F40",
                           "&:hover": { backgroundColor: "#235933" },
                         }}
@@ -481,8 +588,9 @@ export default function InputNilai({
                       variant="contained"
                       startIcon={<EditOutlined />}
                       onClick={mulaiEdit}
-                      disabled={!nilaiPeriode.length || nilaiMenyimpan}
+                      disabled={!nilaiPeriode.length || nilaiMenyimpan || !periodeBisaDiubah}
                       sx={{
+                        minHeight: 44,
                         backgroundColor: "#2E6F40",
                         "&:hover": { backgroundColor: "#235933" },
                       }}
@@ -491,51 +599,8 @@ export default function InputNilai({
                     </Button>
                   )}
                 </Stack>
-              </Stack>
+              </Box>
               <Stack spacing={1.5}>
-                <Stack
-                  direction={{ xs: "column", lg: "row" }}
-                  spacing={2}
-                  alignItems={{ xs: "stretch", lg: "center" }}
-                  justifyContent="space-between"
-                >
-                  <Tabs
-                    value={filterKelas}
-                    onChange={(_, val) => setFilterKelas(val)}
-                    sx={{
-                      minHeight: 40,
-                      "& .MuiTab-root": {
-                        minHeight: 38,
-                        textTransform: "none",
-                        fontWeight: 700,
-                        fontSize: "0.85rem",
-                        color: "#6A7D6E",
-                        "&.Mui-selected": { color: "#2E6F40" },
-                      },
-                      "& .MuiTabs-indicator": { backgroundColor: "#2E6F40", height: 3, borderRadius: "3px" },
-                    }}
-                  >
-                    <Tab value="Semua" label={`Semua Kelas (${nilaiPeriodeCabang.length})`} />
-                    <Tab value="Pagi" label={`Kelas Pagi (${nilaiPeriodeCabang.filter((x) => x.kelas === "Pagi").length})`} />
-                    <Tab value="Sore" label={`Kelas Sore (${nilaiPeriodeCabang.filter((x) => x.kelas === "Sore").length})`} />
-                    <Tab value="Malam" label={`Kelas Malam (${nilaiPeriodeCabang.filter((x) => x.kelas === "Malam").length})`} />
-                  </Tabs>
-
-                  <TextField
-                    size="small"
-                    placeholder="Cari nama atau NIS santri..."
-                    value={keyword}
-                    onChange={(e) => setKeyword(e.target.value)}
-                    sx={{ width: { xs: "100%", sm: 260 } }}
-                    InputProps={{
-                      startAdornment: (
-                        <InputAdornment position="start">
-                          <Search sx={{ color: "#8E9E90", fontSize: 20 }} />
-                        </InputAdornment>
-                      ),
-                    }}
-                  />
-                </Stack>
                 <Stack
                   component="section"
                   spacing={1}
@@ -564,7 +629,10 @@ export default function InputNilai({
                         <Chip
                           key={cabang.id}
                           label={cabang.label}
-                          onClick={() => setFilterCabang(cabang.id)}
+                          onClick={() => {
+                            setFilterCabang(cabang.id);
+                            setFilterKelas("Semua");
+                          }}
                           clickable
                           disabled={cabangLoading || Boolean(cabangError)}
                           aria-pressed={active}
@@ -885,7 +953,7 @@ export default function InputNilai({
                                   setSantriHapus(item);
                                   setDialogHapus(true);
                                 }}
-                                disabled={!modeEdit || nilaiMenyimpan}
+                                disabled={!modeEdit || nilaiMenyimpan || !periodeBisaDiubah}
                                 sx={{
                                   color: "#DC2626",
                                   backgroundColor: "#FEF2F2",
@@ -903,9 +971,9 @@ export default function InputNilai({
                 ) : (
                   <TableRow>
                     <TableCell colSpan={12} align="center" sx={{ py: 6, color: "#8E9E90" }}>
-                      {dataSantri.length
+                      {nilaiPeriode.length
                         ? "Santri tidak ditemukan pada filter ini."
-                        : "Belum ada data santri. Tambahkan santri melalui menu Data Santri."}
+                        : "Belum ada santri yang dapat dinilai. Santri berstatus Waiting list tidak masuk daftar nilai."}
                     </TableCell>
                   </TableRow>
                 )}

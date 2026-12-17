@@ -75,7 +75,6 @@ export default function LayoutPengajar({ pengguna: propPengguna, onNavigate, onL
           flexDirection: "column",
           minWidth: 0,
           minHeight: "100vh",
-          overflow: "hidden",
         }}
       >
         {/* Modern Top App Bar */}

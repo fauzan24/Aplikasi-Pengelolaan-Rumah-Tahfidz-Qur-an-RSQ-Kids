@@ -13,6 +13,17 @@ const {
 const { validateKelas, validateKelasId } = require('./kelas-validation');
 const { validateNilaiBatch, validateNilaiPeriode } = require('./nilai-validation');
 const { validateProgresBelajar } = require('./progres-validation');
+const {
+  ASPEK_RAPORT,
+  catatanSesuaiGrade,
+  validateRaportCatatan,
+} = require('./raport-validation');
+const {
+  isPeriodeArsip,
+  urutanPeriode,
+  validatePembayaranSpp,
+  validatePeriodeAkademik,
+} = require('./periode-akademik-validation');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -155,6 +166,17 @@ function httpError(status, message) {
   return error;
 }
 
+async function assertSantriNotWaitingList(id) {
+  const [rows] = await db.execute(
+    'SELECT status FROM santri WHERE id = ?',
+    [id],
+  );
+  if (!rows[0]) throw httpError(404, 'Santri tidak ditemukan pada daftar santri.');
+  if (rows[0].status === 'Waiting list') {
+    throw httpError(409, 'Santri berstatus Waiting list belum dapat mengikuti fitur ini.');
+  }
+}
+
 function santriValues(santri, kelasWaktu) {
   return [
     santri.nama,
@@ -253,9 +275,11 @@ async function getCabangById(id) {
 
 async function getNilai(filter = {}) {
   const conditions = filter.tahunAjaran
-    ? 'WHERE n.tahun_ajaran = ? AND n.semester = ?'
-    : '';
-  const values = filter.tahunAjaran ? [filter.tahunAjaran, filter.semester] : [];
+    ? 'WHERE s.status <> ? AND n.tahun_ajaran = ? AND n.semester = ?'
+    : 'WHERE s.status <> ?';
+  const values = filter.tahunAjaran
+    ? ['Waiting list', filter.tahunAjaran, filter.semester]
+    : ['Waiting list'];
   const [rows] = await db.execute(
     `SELECT
        n.santri_id AS nis,
@@ -283,6 +307,318 @@ async function getNilai(filter = {}) {
   );
   return rows;
 }
+
+function predikatNilai(nilai) {
+  if (nilai === null || nilai === undefined) return '';
+  if (nilai >= 90) return 'A';
+  if (nilai >= 80) return 'B';
+  if (nilai >= 70) return 'C';
+  return 'D';
+}
+
+async function getRaport() {
+  const [rows] = await db.execute(
+    `SELECT
+       n.santri_id AS nis,
+       s.nama,
+       COALESCE(k.waktu, s.kelas) AS kelas,
+       s.kelas_id AS kelasId,
+       COALESCE(NULLIF(r.pengajar_nama, ''), p.nama, 'Belum ditentukan') AS pengajar,
+       s.cabang_id AS cabangId,
+       n.tahun_ajaran AS tahunAjaran,
+       n.semester,
+       n.bacaan,
+       n.doa,
+       n.tahfidz,
+       n.hadits,
+       n.adab,
+       rc.aspek,
+       rc.catatan
+     FROM nilai_santri n
+     JOIN santri s ON s.id = n.santri_id
+     LEFT JOIN kelas k ON k.id = s.kelas_id
+     LEFT JOIN pengajar p ON p.id = k.pengajar_id
+     LEFT JOIN raport r
+       ON r.santri_id = n.santri_id
+       AND r.tahun_ajaran = n.tahun_ajaran
+       AND r.semester = n.semester
+     LEFT JOIN raport_catatan rc ON rc.raport_id = r.id
+     WHERE s.status <> 'Waiting list'
+     ORDER BY n.tahun_ajaran DESC, n.semester, s.id`,
+  );
+  const raportByKey = new Map();
+
+  rows.forEach((row) => {
+    const key = `${row.nis}:${row.tahunAjaran}:${row.semester}`;
+    let raport = raportByKey.get(key);
+    if (!raport) {
+      raport = {
+        nis: row.nis,
+        nama: row.nama,
+        kelas: row.kelas,
+        kelasId: row.kelasId,
+        pengajar: row.pengajar,
+        cabangId: row.cabangId,
+        tahunAjaran: row.tahunAjaran,
+        semester: row.semester,
+        nilai: Object.entries(ASPEK_RAPORT).map(([aspek, pelajaran]) => {
+          const nilai = row[aspek] === null ? null : Number(row[aspek]);
+          return {
+            aspek,
+            pelajaran,
+            nilai,
+            predikat: predikatNilai(nilai),
+            catatan: '',
+          };
+        }),
+      };
+      raportByKey.set(key, raport);
+    }
+
+    if (row.aspek && row.catatan !== null) {
+      const aspek = raport.nilai.find((item) => item.aspek === row.aspek);
+      if (aspek) aspek.catatan = row.catatan;
+    }
+  });
+
+  raportByKey.forEach((raport) => {
+    raport.nilai.forEach((item) => {
+      item.catatanSaran = catatanSesuaiGrade(item.aspek, item.predikat);
+      if (!item.catatan.trim()) {
+        item.catatan = item.catatanSaran;
+        item.catatanOtomatis = Boolean(item.catatan);
+      } else {
+        item.catatanOtomatis = false;
+      }
+    });
+  });
+
+  return [...raportByKey.values()];
+}
+
+const tabelPeriodeAkademik = [
+  'nilai_santri',
+  'progres_tilawah',
+  'progres_hafalan_quran',
+  'progres_hafalan_doa',
+  'progres_hafalan_hadist',
+  'raport',
+];
+const queryPeriodeTersimpan = tabelPeriodeAkademik
+  .map((table) => `SELECT tahun_ajaran, semester FROM ${table}`)
+  .join('\nUNION\n');
+const queryTahunAjaranTersimpan = [
+  ...tabelPeriodeAkademik.map((table) => `SELECT tahun_ajaran FROM ${table}`),
+  'SELECT tahun_ajaran FROM pembayaran_spp',
+].join('\nUNION\n');
+
+async function getPeriodeAkademik() {
+  const [rows] = await db.execute(
+    'SELECT tahun_ajaran AS tahunAjaran, semester FROM pengaturan_akademik WHERE id = 1',
+  );
+  if (!rows[0]) throw httpError(500, 'Pengaturan periode akademik belum tersedia.');
+  const [arsip] = await db.query(
+    'SELECT tahun_ajaran AS tahunAjaran FROM arsip_tahun_ajaran ORDER BY tahun_ajaran DESC',
+  );
+  const [arsipPeriode] = await db.query(
+    `SELECT tahun_ajaran AS tahunAjaran, semester
+     FROM arsip_periode_akademik
+     ORDER BY tahun_ajaran DESC, FIELD(semester, 'Genap', 'Ganjil')`,
+  );
+  return {
+    ...rows[0],
+    arsipTahunAjaran: arsip.map((item) => item.tahunAjaran),
+    arsipPeriode,
+  };
+}
+
+async function assertPeriodeAktif(periode) {
+  const aktif = await getPeriodeAkademik();
+  if (
+    periode.tahunAjaran !== aktif.tahunAjaran ||
+    periode.semester !== aktif.semester
+  ) {
+    throw httpError(409, 'Periode ini sudah diarsipkan dan hanya dapat dibaca.');
+  }
+  if (isPeriodeArsip(periode, aktif)) {
+    throw httpError(409, 'Periode ini sudah diarsipkan dan hanya dapat dibaca.');
+  }
+  return aktif;
+}
+
+async function validateTahunSpp(tahunAjaran) {
+  const periode = validatePeriodeAkademik({ tahunAjaran, semester: 'Ganjil' });
+  const aktif = await getPeriodeAkademik();
+  if (
+    periode.tahunAjaran !== aktif.tahunAjaran &&
+    !aktif.arsipTahunAjaran.includes(periode.tahunAjaran)
+  ) {
+    throw httpError(400, 'Tahun ajaran SPP tidak ditemukan pada periode aktif atau arsip.');
+  }
+  return periode.tahunAjaran;
+}
+
+app.get('/api/periode-akademik', async (req, res) => {
+  res.json(await getPeriodeAkademik());
+});
+
+app.put('/api/periode-akademik', async (req, res) => {
+  const periodeBaru = validatePeriodeAkademik(req.body);
+  if (
+    req.body.bukaKembali !== undefined &&
+    typeof req.body.bukaKembali !== 'boolean'
+  ) {
+    throw httpError(400, 'Status buka kembali periode tidak valid.');
+  }
+  const bukaKembali = req.body.bukaKembali === true;
+  const connection = await db.getConnection();
+  let transactionStarted = false;
+
+  try {
+    await connection.beginTransaction();
+    transactionStarted = true;
+    const [rows] = await connection.execute(
+      'SELECT tahun_ajaran AS tahunAjaran, semester FROM pengaturan_akademik WHERE id = 1 FOR UPDATE',
+    );
+    if (!rows[0]) throw httpError(500, 'Pengaturan periode akademik belum tersedia.');
+
+    const periodeLama = rows[0];
+    const urutanLama = urutanPeriode(periodeLama);
+    const urutanBaru = urutanPeriode(periodeBaru);
+    const tahunLama = Number(periodeLama.tahunAjaran.slice(0, 4));
+    const tahunBaru = Number(periodeBaru.tahunAjaran.slice(0, 4));
+    if (urutanLama !== urutanBaru) {
+      const filterPeriode = urutanBaru > urutanLama ? '< ?' : 'BETWEEN ? AND ?';
+      const parameterPeriode = urutanBaru > urutanLama
+        ? [urutanBaru]
+        : [urutanBaru + 1, urutanLama];
+      await connection.execute(
+        `INSERT IGNORE INTO arsip_periode_akademik (tahun_ajaran, semester)
+         SELECT DISTINCT periode.tahun_ajaran, periode.semester
+         FROM (${queryPeriodeTersimpan}) AS periode
+         WHERE (
+           CAST(SUBSTRING_INDEX(periode.tahun_ajaran, '/', 1) AS UNSIGNED) * 2
+           + IF(periode.semester = 'Genap', 1, 0)
+         ) ${filterPeriode}`,
+        parameterPeriode,
+      );
+      await connection.execute(
+        `INSERT IGNORE INTO arsip_periode_akademik (tahun_ajaran, semester)
+         VALUES (?, ?)`,
+        [periodeLama.tahunAjaran, periodeLama.semester],
+      );
+
+      if (tahunLama !== tahunBaru) {
+        const filterTahun = tahunBaru > tahunLama ? '< ?' : 'BETWEEN ? AND ?';
+        const parameterTahun = tahunBaru > tahunLama
+          ? [tahunBaru]
+          : [tahunBaru + 1, tahunLama];
+        await connection.execute(
+          `INSERT IGNORE INTO arsip_tahun_ajaran (tahun_ajaran)
+           SELECT DISTINCT periode.tahun_ajaran
+           FROM (${queryTahunAjaranTersimpan}) AS periode
+           WHERE CAST(SUBSTRING_INDEX(periode.tahun_ajaran, '/', 1) AS UNSIGNED)
+             ${filterTahun}`,
+          parameterTahun,
+        );
+        await connection.execute(
+          'INSERT IGNORE INTO arsip_tahun_ajaran (tahun_ajaran) VALUES (?)',
+          [periodeLama.tahunAjaran],
+        );
+      }
+    }
+    if (bukaKembali) {
+      await connection.execute(
+        `INSERT IGNORE INTO arsip_periode_akademik (tahun_ajaran, semester)
+         SELECT DISTINCT periode.tahun_ajaran, periode.semester
+         FROM (${queryPeriodeTersimpan}) AS periode
+         WHERE periode.tahun_ajaran = ? AND periode.semester <> ?`,
+        [periodeBaru.tahunAjaran, periodeBaru.semester],
+      );
+      await connection.execute(
+        'DELETE FROM arsip_tahun_ajaran WHERE tahun_ajaran = ?',
+        [periodeBaru.tahunAjaran],
+      );
+      await connection.execute(
+        `DELETE FROM arsip_periode_akademik
+         WHERE tahun_ajaran = ? AND semester = ?`,
+        [periodeBaru.tahunAjaran, periodeBaru.semester],
+      );
+    }
+    await connection.execute(
+      `UPDATE pengaturan_akademik
+       SET tahun_ajaran = ?, semester = ?
+       WHERE id = 1`,
+      [periodeBaru.tahunAjaran, periodeBaru.semester],
+    );
+    await connection.commit();
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error('Failed to roll back academic period update:', rollbackError);
+      }
+    }
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  res.json(await getPeriodeAkademik());
+});
+
+app.get('/api/pembayaran-spp', async (req, res) => {
+  const tahunAjaran = await validateTahunSpp(req.query.tahunAjaran);
+  const santriId = req.query.santriId == null ? null : String(req.query.santriId).trim();
+  if (santriId !== null && !/^[A-Za-z0-9_-]{1,20}$/.test(santriId)) {
+    throw httpError(400, 'NIS santri tidak valid.');
+  }
+  const [rows] = await db.execute(
+    `SELECT s.id, s.nama, s.cabang_id AS cabangId, p.bulan
+     FROM santri s
+     LEFT JOIN pembayaran_spp p
+       ON p.santri_id = s.id AND p.tahun_ajaran = ?
+     WHERE s.status <> 'Waiting list'
+       AND (s.status = 'Aktif' OR p.santri_id IS NOT NULL)
+       AND (? IS NULL OR s.id = ?)
+     ORDER BY s.id, p.bulan`,
+    [tahunAjaran, santriId, santriId],
+  );
+  const santri = [];
+  for (const row of rows) {
+    let item = santri[santri.length - 1];
+    if (!item || item.id !== row.id) {
+      item = { id: row.id, nama: row.nama, cabangId: row.cabangId, bulanLunas: [] };
+      santri.push(item);
+    }
+    if (row.bulan !== null) item.bulanLunas.push(Number(row.bulan));
+  }
+  res.json(santri);
+});
+
+app.put('/api/pembayaran-spp', async (req, res) => {
+  const pembayaran = validatePembayaranSpp(req.body);
+  const periode = { ...pembayaran, semester: (await getPeriodeAkademik()).semester };
+  await assertPeriodeAktif(periode);
+  await assertSantriNotWaitingList(pembayaran.santriId);
+
+  if (pembayaran.lunas) {
+    await db.execute(
+      `INSERT INTO pembayaran_spp (santri_id, tahun_ajaran, bulan, lunas)
+       VALUES (?, ?, ?, TRUE)
+       ON DUPLICATE KEY UPDATE lunas = TRUE`,
+      [pembayaran.santriId, pembayaran.tahunAjaran, pembayaran.bulan],
+    );
+  } else {
+    await db.execute(
+      'DELETE FROM pembayaran_spp WHERE santri_id = ? AND tahun_ajaran = ? AND bulan = ?',
+      [pembayaran.santriId, pembayaran.tahunAjaran, pembayaran.bulan],
+    );
+  }
+  res.json({ ...pembayaran, status: pembayaran.lunas ? 'Lunas' : 'Belum Lunas' });
+});
 
 app.get('/api/cabang', async (req, res) => {
   const [rows] = await db.query(
@@ -578,11 +914,90 @@ app.get('/api/nilai', async (req, res) => {
   res.json(await getNilai());
 });
 
+app.get('/api/raport', async (req, res) => {
+  res.json(await getRaport());
+});
+
+app.put('/api/raport/catatan', async (req, res) => {
+  const payload = validateRaportCatatan(req.body);
+  await assertPeriodeAktif(payload);
+  await assertSantriNotWaitingList(payload.nis);
+  const connection = await db.getConnection();
+  let transactionStarted = false;
+
+  try {
+    await connection.beginTransaction();
+    transactionStarted = true;
+
+    const [scoreRows] = await connection.execute(
+      `SELECT n.santri_id
+       FROM nilai_santri
+       WHERE santri_id = ? AND tahun_ajaran = ? AND semester = ?
+       FOR UPDATE`,
+      [payload.nis, payload.tahunAjaran, payload.semester],
+    );
+    if (!scoreRows.length) {
+      throw httpError(404, 'Nilai santri untuk periode ini belum tersedia.');
+    }
+
+    const [santriRows] = await connection.execute(
+      `SELECT COALESCE(p.nama, 'Belum ditentukan') AS pengajar
+       FROM santri s
+       LEFT JOIN kelas k ON k.id = s.kelas_id
+       LEFT JOIN pengajar p ON p.id = k.pengajar_id
+       WHERE s.id = ?
+       FOR UPDATE`,
+      [payload.nis],
+    );
+    if (!santriRows.length) throw httpError(404, 'Data santri tidak ditemukan.');
+
+    const [raportResult] = await connection.execute(
+      `INSERT INTO raport (santri_id, pengajar_nama, tahun_ajaran, semester)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`,
+      [
+        payload.nis,
+        santriRows[0].pengajar,
+        payload.tahunAjaran,
+        payload.semester,
+      ],
+    );
+    const raportId = raportResult.insertId;
+
+    for (const item of payload.catatan) {
+      await connection.execute(
+        `INSERT INTO raport_catatan (raport_id, aspek, catatan)
+         VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE catatan = VALUES(catatan)`,
+        [raportId, item.aspek, item.catatan],
+      );
+    }
+
+    await connection.commit();
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  const raport = (await getRaport()).find(
+    (item) =>
+      item.nis === payload.nis &&
+      item.tahunAjaran === payload.tahunAjaran &&
+      item.semester === payload.semester,
+  );
+  if (!raport) throw httpError(500, 'Raport tersimpan tetapi tidak dapat dimuat ulang.');
+  res.json(raport);
+});
+
 app.post('/api/nilai/periode', async (req, res) => {
   const periode = validateNilaiPeriode(req.body);
+  await assertPeriodeAktif(periode);
   const [result] = await db.execute(
     `INSERT IGNORE INTO nilai_santri (santri_id, tahun_ajaran, semester)
-     SELECT id, ?, ? FROM santri`,
+     SELECT id, ?, ? FROM santri WHERE status <> 'Waiting list'`,
     [periode.tahunAjaran, periode.semester],
   );
   const rows = await getNilai(periode);
@@ -594,6 +1009,7 @@ app.post('/api/nilai/periode', async (req, res) => {
 
 app.put('/api/nilai/periode', async (req, res) => {
   const payload = validateNilaiBatch(req.body);
+  await assertPeriodeAktif(payload);
   const connection = await db.getConnection();
   let transactionStarted = false;
 
@@ -604,14 +1020,17 @@ app.put('/api/nilai/periode', async (req, res) => {
     const placeholders = payload.nilai.map(() => '?').join(', ');
     await connection.execute(
       `INSERT IGNORE INTO nilai_santri (santri_id, tahun_ajaran, semester)
-       SELECT id, ?, ? FROM santri WHERE id IN (${placeholders})`,
+       SELECT id, ?, ? FROM santri
+       WHERE status <> 'Waiting list' AND id IN (${placeholders})`,
       [payload.tahunAjaran, payload.semester, ...payload.nilai.map((item) => item.nis)],
     );
     const [existing] = await connection.execute(
       `SELECT santri_id
-       FROM nilai_santri
-       WHERE tahun_ajaran = ? AND semester = ?
-         AND santri_id IN (${placeholders})
+       FROM nilai_santri n
+       JOIN santri s ON s.id = n.santri_id
+       WHERE n.tahun_ajaran = ? AND n.semester = ?
+         AND s.status <> 'Waiting list'
+         AND n.santri_id IN (${placeholders})
        FOR UPDATE`,
       [payload.tahunAjaran, payload.semester, ...payload.nilai.map((item) => item.nis)],
     );
@@ -657,7 +1076,7 @@ app.put('/api/nilai/periode', async (req, res) => {
 
 app.get('/api/progres-belajar', async (req, res) => {
   const [rows] = await db.query(
-    `SELECT *
+    `SELECT progres.*
      FROM (
        SELECT id, santri_id AS santriId, 'tilawah' AS jenis,
               DATE_FORMAT(tanggal, '%Y-%m-%d') AS tanggal,
@@ -698,19 +1117,18 @@ app.get('/api/progres-belajar', async (req, res) => {
               catatan, dibuat_oleh AS dibuatOleh
        FROM progres_hafalan_hadist
      ) AS progres
-     ORDER BY tanggal DESC, id DESC`,
+     JOIN santri s ON s.id = progres.santriId
+     WHERE s.status <> 'Waiting list'
+     ORDER BY progres.tanggal DESC, progres.id DESC`,
   );
   res.json(rows);
 });
 
 app.post('/api/progres-belajar', async (req, res) => {
   const progres = validateProgresBelajar(req.body);
+  await assertPeriodeAktif(progres);
   const config = PROGRES_CONFIG[progres.jenis];
-  const [santriRows] = await db.execute(
-    'SELECT id FROM santri WHERE id = ?',
-    [progres.santriId],
-  );
-  if (!santriRows[0]) throw httpError(404, 'Santri tidak ditemukan pada daftar santri.');
+  await assertSantriNotWaitingList(progres.santriId);
 
   const fields = Object.entries(config.columns);
   const columns = fields.map(([, column]) => column).join(', ');
@@ -731,16 +1149,15 @@ app.put('/api/progres-belajar/:jenis/:id', async (req, res) => {
     id: req.params.id,
     jenis: req.params.jenis,
   });
-  const [santriRows] = await db.execute(
-    'SELECT id FROM santri WHERE id = ?',
-    [progres.santriId],
-  );
-  if (!santriRows[0]) throw httpError(404, 'Santri tidak ditemukan pada daftar santri.');
+  await assertPeriodeAktif(progres);
+  await assertSantriNotWaitingList(progres.santriId);
   const [existingRows] = await db.execute(
-    `SELECT id FROM ${config.table} WHERE id = ?`,
+    `SELECT id, tahun_ajaran AS tahunAjaran, semester
+     FROM ${config.table} WHERE id = ?`,
     [progres.id],
   );
   if (!existingRows[0]) throw httpError(404, 'Data progres belajar tidak ditemukan.');
+  await assertPeriodeAktif(existingRows[0]);
 
   const fields = Object.entries(config.columns).filter(([field]) => field !== 'id');
   const assignments = fields.map(([, column]) => `${column} = ?`).join(', ');
@@ -758,6 +1175,13 @@ app.delete('/api/progres-belajar/:jenis/:id', async (req, res) => {
   if (!/^[\w-]{1,64}$/.test(req.params.id)) {
     throw httpError(400, 'ID progres tidak valid.');
   }
+  const [rows] = await db.execute(
+    `SELECT tahun_ajaran AS tahunAjaran, semester
+     FROM ${config.table} WHERE id = ?`,
+    [req.params.id],
+  );
+  if (!rows[0]) throw httpError(404, 'Data progres belajar tidak ditemukan.');
+  await assertPeriodeAktif(rows[0]);
   const [result] = await db.execute(
     `DELETE FROM ${config.table} WHERE id = ?`,
     [req.params.id],

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { usePeriodeAkademik } from "./PeriodeAkademikContext";
 
 const STORAGE_KEY = "nilai-santri-tahun-ajaran-v1";
 
@@ -65,7 +66,8 @@ const NilaiContext = createContext(null);
 
 export function NilaiProvider({ children }) {
   const [nilai, setNilai] = useState(bacaNilaiTersimpan);
-  const periodeBerjalan = getPeriodeBerjalan();
+  const { periode: periodeConfig } = usePeriodeAkademik();
+  const periodeBerjalan = periodeConfig || getPeriodeBerjalan();
   const { tahunAjaran, semester } = periodeBerjalan;
   const santri = useMemo(
     () =>
@@ -95,14 +97,14 @@ export function NilaiProvider({ children }) {
 
   const setSantri = useCallback((updater) => {
     setNilai((sebelumnya) => {
-      const periode = getPeriodeBerjalan();
+      const periode = periodeConfig || getPeriodeBerjalan();
       const periodeKey = kunciPeriode(periode);
       const dataPeriode = sebelumnya.filter((item) => kunciPeriode(item) === periodeKey);
       const dataBaru = typeof updater === "function" ? updater(dataPeriode) : updater;
       const dataLain = sebelumnya.filter((item) => kunciPeriode(item) !== periodeKey);
       return [...dataLain, ...dataBaru.map((item) => ({ ...item, ...periode }))];
     });
-  }, []);
+  }, [periodeConfig]);
 
   return (
     <NilaiContext.Provider value={{ santri, setSantri, nilai, setNilai }}>

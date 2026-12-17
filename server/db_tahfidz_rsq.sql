@@ -215,17 +215,45 @@ CREATE TABLE IF NOT EXISTS progres_hafalan_hadist (
     ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 8. Pembayaran SPP bulanan (mengacu pada PembayaranSPP.jsx & pembayaranSPP.js)
+CREATE TABLE IF NOT EXISTS pengaturan_akademik (
+  id TINYINT UNSIGNED PRIMARY KEY,
+  tahun_ajaran VARCHAR(9) NOT NULL,
+  semester ENUM('Ganjil', 'Genap') NOT NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT chk_pengaturan_akademik_id CHECK (id = 1)
+) ENGINE=InnoDB;
+
+INSERT IGNORE INTO pengaturan_akademik (id, tahun_ajaran, semester)
+SELECT
+  1,
+  CONCAT(
+    IF(MONTH(CURDATE()) >= 7, YEAR(CURDATE()), YEAR(CURDATE()) - 1),
+    '/',
+    IF(MONTH(CURDATE()) >= 7, YEAR(CURDATE()) + 1, YEAR(CURDATE()))
+  ),
+  IF(MONTH(CURDATE()) >= 7, 'Ganjil', 'Genap');
+
+CREATE TABLE IF NOT EXISTS arsip_tahun_ajaran (
+  tahun_ajaran VARCHAR(9) PRIMARY KEY,
+  diarsipkan_pada TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS arsip_periode_akademik (
+  tahun_ajaran VARCHAR(9) NOT NULL,
+  semester ENUM('Ganjil', 'Genap') NOT NULL,
+  diarsipkan_pada TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (tahun_ajaran, semester)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS pembayaran_spp (
-  id INT AUTO_INCREMENT PRIMARY KEY,
   santri_id VARCHAR(20) NOT NULL,
-  tahun SMALLINT UNSIGNED NOT NULL,
+  tahun_ajaran VARCHAR(9) NOT NULL,
   bulan TINYINT UNSIGNED NOT NULL,
-  nominal INT UNSIGNED NOT NULL DEFAULT 50000,
-  status ENUM('Lunas', 'Belum Lunas', 'Menunggak', 'Belum Jatuh Tempo') NOT NULL DEFAULT 'Belum Lunas',
-  tanggal_bayar DATETIME NULL,
-  UNIQUE KEY uq_spp_bulan (santri_id, tahun, bulan),
-  CONSTRAINT fk_spp_santri
+  lunas BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (santri_id, tahun_ajaran, bulan),
+  CONSTRAINT chk_pembayaran_spp_bulan CHECK (bulan BETWEEN 1 AND 12),
+  CONSTRAINT fk_pembayaran_spp_santri
     FOREIGN KEY (santri_id) REFERENCES santri(id)
     ON DELETE CASCADE
 ) ENGINE=InnoDB;
@@ -252,6 +280,17 @@ CREATE TABLE IF NOT EXISTS raport_detail (
   predikat CHAR(1) NOT NULL,
   catatan TEXT NULL,
   CONSTRAINT fk_raport_detail_header
+    FOREIGN KEY (raport_id) REFERENCES raport(id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS raport_catatan (
+  raport_id INT NOT NULL,
+  aspek ENUM('bacaan', 'doa', 'tahfidz', 'hadits', 'adab') NOT NULL,
+  catatan TEXT NOT NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (raport_id, aspek),
+  CONSTRAINT fk_raport_catatan_header
     FOREIGN KEY (raport_id) REFERENCES raport(id)
     ON DELETE CASCADE
 ) ENGINE=InnoDB;
@@ -323,18 +362,6 @@ INSERT INTO progres_hafalan_hadist (
 ) VALUES
 ('RSQ006-hafalan-hadist-demo-1', 'RSQ006', '2026-10-30', '2026/2027', 'Ganjil', 'Hadist kebersihan', 'L', 'Lafal hadist sudah lancar. Perlu mengulang arti dan perawi.', 'Pengajar');
 
-INSERT INTO pembayaran_spp (santri_id, tahun, bulan, nominal, status, tanggal_bayar) VALUES
-('RSQ001', 2026, 4, 50000, 'Menunggak', NULL),
-('RSQ001', 2026, 8, 50000, 'Menunggak', NULL),
-('RSQ002', 2026, 2, 50000, 'Menunggak', NULL),
-('RSQ002', 2026, 5, 50000, 'Menunggak', NULL),
-('RSQ002', 2026, 10, 50000, 'Menunggak', NULL),
-('RSQ004', 2026, 6, 50000, 'Menunggak', NULL),
-('RSQ005', 2026, 1, 50000, 'Menunggak', NULL),
-('RSQ005', 2026, 10, 50000, 'Menunggak', NULL),
-('RSQ006', 2026, 3, 50000, 'Menunggak', NULL),
-('RSQ006', 2026, 9, 50000, 'Menunggak', NULL);
-
 INSERT INTO raport (id, santri_id, pengajar_nama, tahun_ajaran, semester) VALUES
 (1, 'RSQ006', 'Ustadzah Aisyah', '2026/2027', 'Ganjil');
 
@@ -344,3 +371,24 @@ INSERT INTO raport_detail (raport_id, pelajaran, nilai, predikat, catatan) VALUE
 (1, 'Hafalan Surat Pendek (Tahfidz)', 90, 'A', 'Setoran surah pendek baik, terus tingkatkan murojaah.'),
 (1, 'Hafalan Hadits Pilihan', 88, 'B', 'Hafalan hadits lancar, perlu mengulang arti dan perawi.'),
 (1, 'Adab dan Kedisiplinan', 89, 'B', 'Menunjukkan sikap santun dan disiplin saat belajar.');
+
+INSERT INTO raport_catatan (raport_id, aspek, catatan)
+SELECT
+  raport_id,
+  CASE pelajaran
+    WHEN 'Bacaan Iqro / Al-Qur''an' THEN 'bacaan'
+    WHEN 'Hafalan Doa Harian' THEN 'doa'
+    WHEN 'Hafalan Surat Pendek (Tahfidz)' THEN 'tahfidz'
+    WHEN 'Hafalan Hadits Pilihan' THEN 'hadits'
+    WHEN 'Adab dan Kedisiplinan' THEN 'adab'
+  END,
+  catatan
+FROM raport_detail
+WHERE catatan IS NOT NULL
+  AND pelajaran IN (
+    'Bacaan Iqro / Al-Qur''an',
+    'Hafalan Doa Harian',
+    'Hafalan Surat Pendek (Tahfidz)',
+    'Hafalan Hadits Pilihan',
+    'Adab dan Kedisiplinan'
+  );

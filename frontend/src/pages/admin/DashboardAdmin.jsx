@@ -1,121 +1,138 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AssignmentTurnedIn,
-  CheckCircleRounded,
+  BusinessOutlined,
   ClassOutlined,
-  MenuBook,
-  HourglassEmptyRounded,
-  PeopleAltOutlined,
+  GroupsOutlined,
   SchoolOutlined,
-  Search,
-  Add,
-  ArrowForward,
 } from "@mui/icons-material";
 import {
+  Alert,
   Box,
   Button,
   Card,
   CardContent,
-  Chip,
-  Fade,
-  IconButton,
-  InputAdornment,
+  CircularProgress,
   Paper,
   Stack,
-  Tab,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Tabs,
-  TextField,
   Typography,
-  Snackbar,
-  Alert,
 } from "@mui/material";
+import { gsap } from "gsap";
+import Lenis from "lenis";
+import { motion } from "motion/react";
 import { useNavigate } from "react-router-dom";
 import LayoutAdmin from "../../components/admin/LayoutAdmin";
+import { getCabang } from "../../api/cabang";
+import { getKelas } from "../../api/kelas";
+import { getPengajar } from "../../api/pengajar";
+import { getSantri } from "../../api/santri";
 
-const initialRingkasan = [
-  {
-    label: "Total Santri",
-    jumlah: 20,
-    icon: PeopleAltOutlined,
-    warna: "#2E6F40",
-    latar: "#EBF5ED",
-  },
-  {
-    label: "Total Pengajar",
-    jumlah: 4,
-    icon: SchoolOutlined,
-    warna: "#2563EB",
-    latar: "#EFF6FF",
-  },
-  {
-    label: "Kelas Berjalan",
-    jumlah: 2,
-    icon: ClassOutlined,
-    warna: "#D97706",
-    latar: "#FEF3C7",
-  },
-  {
-    label: "Daftar Tunggu",
-    jumlah: 3,
-    pertumbuhan: "Perlu konfirmasi",
-    icon: HourglassEmptyRounded,
-    warna: "#DC2626",
-    latar: "#FEE2E2",
-  },
-];
+const formatJumlah = (jumlah) => new Intl.NumberFormat("id-ID").format(jumlah);
 
-const initialPendaftaran = [
-  { id: 1, nama: "Raffa Fadilla", tanggal: "27 Maret 2026", kelas: "Pagi", status: "Menunggu" },
-  { id: 2, nama: "Aisyah Putri", tanggal: "25 Maret 2026", kelas: "Sore", status: "Menunggu" },
-  { id: 3, nama: "Nabila Rahma", tanggal: "15 Maret 2026", kelas: "Pagi", status: "Diterima" },
-  { id: 4, nama: "Muhammad Abi", tanggal: "13 Maret 2026", kelas: "Sore", status: "Diterima" },
-  { id: 5, nama: "Ahmad Nabil", tanggal: "10 Maret 2026", kelas: "Pagi", status: "Diterima" },
-];
+const hitungPerCabang = (data, cabangId) =>
+  data.filter((item) => String(item.cabangId) === String(cabangId)).length;
+
+const getErrorMessage = (error) =>
+  error instanceof Error ? error.message : "Statistik dashboard gagal dimuat.";
 
 export default function DashboardAdmin({ onNavigate, onLogout }) {
   const navigate = useNavigate();
-  const [tabFilter, setTabFilter] = useState("semua");
-  const [search, setSearch] = useState("");
-  const [pendaftaranList, setPendaftaranList] = useState(initialPendaftaran);
-  const [snackbar, setSnackbar] = useState({ open: false, message: "" });
+  const heroRef = useRef(null);
+  const [cabang, setCabang] = useState([]);
+  const [santri, setSantri] = useState([]);
+  const [pengajar, setPengajar] = useState([]);
+  const [kelas, setKelas] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [prefersReducedMotion] = useState(() =>
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 
-  const handleTerima = (id) => {
-    setPendaftaranList((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: "Diterima" } : item))
-    );
-    setSnackbar({ open: true, message: "Status santri berhasil diperbarui menjadi Diterima!" });
-  };
+  const fetchStatistik = useCallback(async (signal) => {
+    const [dataCabang, dataSantri, dataPengajar, dataKelas] = await Promise.all([
+      getCabang(signal),
+      getSantri(signal),
+      getPengajar(signal),
+      getKelas(signal),
+    ]);
 
-  const filteredPendaftaran = pendaftaranList.filter((item) => {
-    const matchesTab =
-      tabFilter === "semua" ||
-      (tabFilter === "menunggu" && item.status === "Menunggu") ||
-      (tabFilter === "diterima" && item.status === "Diterima");
+    if (![dataCabang, dataSantri, dataPengajar, dataKelas].every(Array.isArray)) {
+      throw new Error("Respons statistik dari server tidak valid.");
+    }
 
-    const matchesSearch = item.nama.toLowerCase().includes(search.toLowerCase());
-    return matchesTab && matchesSearch;
-  });
+    return { dataCabang, dataSantri, dataPengajar, dataKelas };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchStatistik(controller.signal)
+      .then(({ dataCabang, dataSantri, dataPengajar, dataKelas }) => {
+        if (controller.signal.aborted) return;
+        setCabang(dataCabang);
+        setSantri(dataSantri);
+        setPengajar(dataPengajar);
+        setKelas(dataKelas);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted && error.name !== "AbortError") {
+          setLoadError(getErrorMessage(error));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [fetchStatistik, refreshKey]);
+
+  useEffect(() => {
+    if (prefersReducedMotion || !heroRef.current) return undefined;
+
+    const context = gsap.context(() => {
+      gsap.fromTo(
+        heroRef.current,
+        { autoAlpha: 0, y: 12 },
+        { autoAlpha: 1, y: 0, duration: 0.55, ease: "power2.out" },
+      );
+    });
+
+    return () => context.revert();
+  }, [prefersReducedMotion]);
+
+  useEffect(() => {
+    const lenis = new Lenis({
+      autoRaf: true,
+      smoothWheel: !prefersReducedMotion,
+    });
+
+    return () => lenis.destroy();
+  }, [prefersReducedMotion]);
+
+  const statistik = useMemo(
+    () => [
+      { label: "Total Cabang", jumlah: cabang.length, icon: BusinessOutlined },
+      { label: "Total Santri", jumlah: santri.length, icon: GroupsOutlined },
+      { label: "Total Pengajar", jumlah: pengajar.length, icon: SchoolOutlined },
+      { label: "Total Kelas", jumlah: kelas.length, icon: ClassOutlined },
+    ],
+    [cabang.length, kelas.length, pengajar.length, santri.length],
+  );
 
   return (
     <LayoutAdmin onNavigate={onNavigate} onLogout={onLogout}>
-      <Stack spacing={3.5} sx={{ width: "100%", maxWidth: 1280, mx: "auto", pb: 4 }}>
-        {/* Welcome Hero Banner */}
+      <Stack
+        spacing={{ xs: 2.5, md: 3.5 }}
+        sx={{ width: "100%", maxWidth: 1280, mx: "auto", pb: 4 }}
+      >
         <Paper
+          ref={heroRef}
           elevation={0}
           sx={{
-            p: { xs: 3, sm: 4 },
+            p: { xs: 2.5, sm: 4 },
             borderRadius: "20px",
             background: "linear-gradient(135deg, #2E6F40 0%, #1B4527 100%)",
             color: "#FFFFFF",
             position: "relative",
             overflow: "hidden",
-            boxShadow: "0 10px 30px rgba(30, 75, 42, 0.15)",
           }}
         >
           <Box
@@ -130,331 +147,304 @@ export default function DashboardAdmin({ onNavigate, onLogout }) {
             }}
           >
             <Box>
-              <Chip
-                label="PUSAT KONTROL ADMINISTRATOR"
-                size="small"
+              <Typography
+                component="p"
                 sx={{
-                  backgroundColor: "rgba(255,255,255,0.15)",
-                  color: "#FBBF24",
+                  color: "#FFE082",
                   fontWeight: 800,
-                  fontSize: "0.72rem",
+                  fontSize: "0.75rem",
                   letterSpacing: "0.06em",
                   mb: 1.5,
-                  border: "1px solid rgba(255,255,255,0.25)",
                 }}
-              />
-              <Typography variant="h4" sx={{ fontWeight: 800, color: "#FFF", mb: 0.75 }}>
+              >
+                PUSAT KONTROL ADMINISTRATOR
+              </Typography>
+              <Typography
+                variant="h4"
+                sx={{
+                  fontWeight: 800,
+                  color: "#FFF",
+                  mb: 0.75,
+                  fontSize: "clamp(1.5rem, 3vw, 2.125rem)",
+                }}
+              >
                 Ahlan wa Sahlan, Administrator
               </Typography>
-              <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.85)", maxWidth: 560 }}>
-                Kelola data santri, absensi, rapor hafalan, dan administrasi keuangan Rumah Sahabat Qur'an RSQ-Kids Batam.
+              <Typography variant="body2" sx={{ color: "#F0F5F0", maxWidth: 560 }}>
+                Pantau jumlah santri, pengajar, dan kelas pada setiap cabang Rumah Sahabat
+                Qur&apos;an RSQ-Kids Batam.
               </Typography>
             </Box>
 
             <Button
               variant="contained"
-              startIcon={<Add />}
-              onClick={() => navigate("/admin/data-santri")}
+              onClick={() => navigate("/admin/kelola-cabang")}
               sx={{
+                minHeight: 44,
                 backgroundColor: "#F59E0B",
                 color: "#1B2A1E",
                 fontWeight: 700,
-                fontSize: "0.88rem",
-                px: 2.75,
-                py: 1.25,
-                borderRadius: "12px",
-                boxShadow: "0 4px 14px rgba(245, 158, 11, 0.35)",
-                "&:hover": {
-                  backgroundColor: "#D97706",
-                },
+                px: 2.5,
+                borderRadius: "10px",
+                "&:hover": { backgroundColor: "#D97706" },
+                "&:active": { backgroundColor: "#B45309" },
               }}
             >
-              Kelola Data Santri
+              Kelola Cabang
             </Button>
           </Box>
         </Paper>
 
-        {/* 4 Interactive Stat Cards */}
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: {
-              xs: "repeat(1, minmax(0, 1fr))",
-              sm: "repeat(2, minmax(0, 1fr))",
-              lg: "repeat(4, minmax(0, 1fr))",
-            },
-            gap: 2.5,
-          }}
-        >
-          {initialRingkasan.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Card
-                key={item.label}
-                sx={{
-                  width: "100%",
-                  p: 2.5,
-                  borderRadius: "16px",
-                  cursor: "pointer",
-                  "&:hover": {
-                    transform: "translateY(-4px)",
-                    boxShadow: "0 12px 25px -4px rgba(0,0,0,0.08)",
-                    borderColor: item.warna,
-                  },
+        {loading ? (
+          <Box
+            role="status"
+            aria-live="polite"
+            sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 3 }}
+          >
+            <CircularProgress size={22} aria-label="Memuat statistik" />
+            <Typography color="text.secondary">Memuat statistik dari database...</Typography>
+          </Box>
+        ) : loadError ? (
+          <Alert
+            severity="error"
+            action={
+              <Button
+                color="inherit"
+                onClick={() => {
+                  setLoading(true);
+                  setLoadError("");
+                  setRefreshKey((key) => key + 1);
                 }}
+                sx={{ minHeight: 44 }}
               >
-                <CardContent sx={{ p: 0, width: "100%", "&:last-child": { pb: 0 } }}>
-                  <Box
-                    sx={{
-                      width: "100%",
-                      display: "flex",
-                      alignItems: "flex-start",
-                      justifyContent: "space-between",
-                      gap: 2,
+                Coba lagi
+              </Button>
+            }
+          >
+            Statistik gagal dimuat: {loadError}
+          </Alert>
+        ) : (
+          <>
+            <Box
+              component="section"
+              aria-label="Statistik keseluruhan"
+              sx={{
+                display: "grid",
+                gridTemplateColumns: {
+                  xs: "minmax(0, 1fr)",
+                  sm: "repeat(2, minmax(0, 1fr))",
+                  lg: "repeat(4, minmax(0, 1fr))",
+                },
+                gap: { xs: 1.5, sm: 2 },
+              }}
+            >
+              {statistik.map((item, index) => {
+                const Icon = item.icon;
+                return (
+                  <motion.div
+                    key={item.label}
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    whileHover={prefersReducedMotion ? undefined : { y: -3 }}
+                    transition={{
+                      duration: prefersReducedMotion ? 0 : 0.35,
+                      delay: prefersReducedMotion ? 0 : index * 0.06,
                     }}
                   >
-                    <Box sx={{ flex: "1 1 auto", minWidth: 0 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 600, color: "#6A7E6D", mb: 0.5 }}>
-                        {item.label}
-                      </Typography>
-
-                      <Typography variant="h3" sx={{ fontWeight: 800, color: "#1A251D", mb: 0.5 }}>
-                        {item.jumlah}
-                      </Typography>
-
-                      <Typography variant="caption" sx={{ color: "#6A7E6D", fontWeight: 500 }}>
-                        {item.pertumbuhan}
-                      </Typography>
-                    </Box>
-
-                    <Box
+                    <Card
                       sx={{
-                        width: 44,
-                        height: 44,
-                        borderRadius: "12px",
-                        backgroundColor: item.latar,
-                        color: item.warna,
-                        display: "grid",
-                        placeItems: "center",
-                        flexShrink: 0,
-                        ml: "auto",
+                        height: "100%",
+                        border: "1px solid #E1E9E1",
+                        borderRadius: "14px",
+                        boxShadow: "none",
+                        "&:hover": { borderColor: "#91B497" },
                       }}
                     >
-                      <Icon sx={{ fontSize: 22 }} />
-                    </Box>
-                  </Box>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </Box>
+                      <CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
+                        <Box
+                          sx={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "flex-start",
+                            gap: 2,
+                          }}
+                        >
+                          <Box>
+                            <Typography
+                              variant="body2"
+                              sx={{ fontWeight: 600, color: "#526756", mb: 1 }}
+                            >
+                              {item.label}
+                            </Typography>
+                            <Typography
+                              variant="h3"
+                              sx={{ fontWeight: 800, color: "#1A251D", lineHeight: 1.1 }}
+                            >
+                              {formatJumlah(item.jumlah)}
+                            </Typography>
+                          </Box>
+                          <Box
+                            aria-hidden="true"
+                            sx={{
+                              width: 44,
+                              height: 44,
+                              borderRadius: "12px",
+                              backgroundColor: "#EBF5ED",
+                              color: "#2E6F40",
+                              display: "grid",
+                              placeItems: "center",
+                              flexShrink: 0,
+                            }}
+                          >
+                            <Icon sx={{ fontSize: 22 }} />
+                          </Box>
+                        </Box>
+                      </CardContent>
+                    </Card>
+                  </motion.div>
+                );
+              })}
+            </Box>
 
-        {/* Registration Table with Interactive Tabs and Live Search */}
-        <Paper
-          elevation={0}
-          sx={{
-            borderRadius: "18px",
-            border: "1px solid #E5ECE4",
-            backgroundColor: "#FFFFFF",
-            overflow: "hidden",
-          }}
-        >
-          <Box sx={{ p: { xs: 2.5, sm: 3 }, borderBottom: "1px solid #EEF3ED" }}>
-            <Stack
-              direction={{ xs: "column", md: "row" }}
-              spacing={2}
-              alignItems={{ md: "center" }}
-              justifyContent="space-between"
-            >
-              <Box>
-                <Typography variant="h6" sx={{ fontWeight: 800, color: "#1B2A1E" }}>
-                  Pendaftaran Santri Terbaru
+            <Box>
+              <Box sx={{ mb: 2 }}>
+                <Typography variant="h5" sx={{ color: "#1B2A1E", fontWeight: 800 }}>
+                  Statistik Setiap Cabang
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Daftar calon santri yang mendaftar ke Rumah Sahabat Qur'an.
+                <Typography variant="body2" sx={{ color: "#526756", mt: 0.5 }}>
+                  Rincian santri, pengajar, dan kelas berdasarkan data yang terhubung ke cabang.
                 </Typography>
               </Box>
 
-              <TextField
-                size="small"
-                placeholder="Cari nama santri..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                sx={{ width: { xs: "100%", sm: 260 } }}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <Search sx={{ color: "#8E9E90", fontSize: 20 }} />
-                    </InputAdornment>
-                  ),
-                }}
-              />
-            </Stack>
+              {cabang.length === 0 ? (
+                <Paper
+                  variant="outlined"
+                  sx={{ p: { xs: 2.5, sm: 3 }, borderRadius: "14px", borderColor: "#DCE6DC" }}
+                >
+                  <Typography sx={{ color: "#1B2A1E", fontWeight: 700, mb: 0.5 }}>
+                    Belum ada cabang terdaftar
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: "#526756", mb: 2 }}>
+                    Tambahkan cabang untuk melihat rincian statistik per wilayah.
+                  </Typography>
+                  <Button
+                    variant="outlined"
+                    onClick={() => navigate("/admin/kelola-cabang")}
+                    sx={{ minHeight: 44, color: "#2E6F40", borderColor: "#2E6F40" }}
+                  >
+                    Buka Kelola Cabang
+                  </Button>
+                </Paper>
+              ) : (
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 290px), 1fr))",
+                    gap: 2,
+                  }}
+                >
+                  {cabang.map((item, index) => {
+                    const rincian = [
+                      { label: "Santri", jumlah: hitungPerCabang(santri, item.id) },
+                      { label: "Pengajar", jumlah: hitungPerCabang(pengajar, item.id) },
+                      { label: "Kelas", jumlah: hitungPerCabang(kelas, item.id) },
+                    ];
 
-            {/* Filter Tabs */}
-            <Tabs
-              value={tabFilter}
-              onChange={(_, val) => setTabFilter(val)}
-              sx={{
-                mt: 2,
-                minHeight: 40,
-                "& .MuiTab-root": {
-                  minHeight: 38,
-                  textTransform: "none",
-                  fontWeight: 600,
-                  fontSize: "0.85rem",
-                  color: "#6A7D6E",
-                  "&.Mui-selected": { color: "#2E6F40", fontWeight: 700 },
-                },
-                "& .MuiTabs-indicator": { backgroundColor: "#2E6F40", height: 3, borderRadius: "3px" },
-              }}
-            >
-              <Tab value="semua" label={`Semua (${pendaftaranList.length})`} />
-              <Tab
-                value="menunggu"
-                label={`Menunggu (${pendaftaranList.filter((x) => x.status === "Menunggu").length})`}
-              />
-              <Tab
-                value="diterima"
-                label={`Diterima (${pendaftaranList.filter((x) => x.status === "Diterima").length})`}
-              />
-            </Tabs>
-          </Box>
-
-          <TableContainer>
-            <Table sx={{ minWidth: 650 }}>
-              <TableHead>
-                <TableRow>
-                  <TableCell align="center" sx={{ width: 60 }}>NO</TableCell>
-                  <TableCell>NAMA SANTRI</TableCell>
-                  <TableCell>TANGGAL DAFTAR</TableCell>
-                  <TableCell>PILIHAN KELAS</TableCell>
-                  <TableCell>STATUS</TableCell>
-                  <TableCell align="center">AKSI</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {filteredPendaftaran.length > 0 ? (
-                  filteredPendaftaran.map((item, idx) => {
-                    const isDiterima = item.status === "Diterima";
                     return (
-                      <TableRow key={item.id} hover>
-                        <TableCell align="center" sx={{ color: "#879B8A", fontWeight: 600 }}>
-                          {idx + 1}
-                        </TableCell>
-                        <TableCell sx={{ fontWeight: 700, color: "#1B2A1E" }}>
-                          {item.nama}
-                        </TableCell>
-                        <TableCell sx={{ color: "#5F7463" }}>{item.tanggal}</TableCell>
-                        <TableCell>
-                          <Chip
-                            label={`Kelas ${item.kelas}`}
-                            size="small"
-                            sx={{
-                              backgroundColor: item.kelas === "Pagi" ? "#EDF5EE" : "#FFF7EB",
-                              color: item.kelas === "Pagi" ? "#2E6F40" : "#B45309",
-                              fontWeight: 700,
-                              fontSize: "0.75rem",
-                            }}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Chip
-                            size="small"
-                            icon={
-                              isDiterima ? (
-                                <CheckCircleRounded sx={{ fontSize: "14px !important" }} />
-                              ) : (
-                                <HourglassEmptyRounded sx={{ fontSize: "14px !important" }} />
-                              )
-                            }
-                            label={item.status}
-                            sx={{
-                              backgroundColor: isDiterima ? "#DCFCE7" : "#FEF3C7",
-                              color: isDiterima ? "#166534" : "#92400E",
-                              fontWeight: 700,
-                              fontSize: "0.78rem",
-                            }}
-                          />
-                        </TableCell>
-                        <TableCell align="center">
-                          {isDiterima ? (
-                            <Typography variant="caption" sx={{ color: "#166534", fontWeight: 700 }}>
-                              ✓ Terverifikasi
-                            </Typography>
-                          ) : (
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              onClick={() => handleTerima(item.id)}
+                      <motion.div
+                        key={item.id}
+                        initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{
+                          duration: prefersReducedMotion ? 0 : 0.35,
+                          delay: prefersReducedMotion ? 0 : Math.min(index * 0.04, 0.28),
+                        }}
+                      >
+                        <Card
+                          sx={{
+                            height: "100%",
+                            border: "1px solid #E1E9E1",
+                            borderRadius: "14px",
+                            boxShadow: "none",
+                          }}
+                        >
+                          <CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
+                            <Typography
+                              variant="h6"
                               sx={{
-                                borderColor: "#2E6F40",
-                                color: "#2E6F40",
-                                py: 0.4,
-                                px: 1.5,
-                                fontSize: "0.78rem",
-                                fontWeight: 700,
-                                borderRadius: "8px",
-                                "&:hover": {
-                                  backgroundColor: "#2E6F40",
-                                  color: "#FFF",
-                                },
+                                color: "#1B2A1E",
+                                fontWeight: 800,
+                                mb: 0.5,
+                                overflowWrap: "anywhere",
                               }}
                             >
-                              Terima Santri
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
+                              {item.nama}
+                            </Typography>
+                            <Typography
+                              variant="body2"
+                              sx={{
+                                color: "#526756",
+                                mb: 2.25,
+                                minHeight: { xs: 0, sm: 20 },
+                                overflowWrap: "anywhere",
+                              }}
+                            >
+                              {item.alamat || "Alamat cabang belum dicantumkan"}
+                            </Typography>
+                            <Box
+                              sx={{
+                                display: "grid",
+                                gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                                gap: 1,
+                              }}
+                            >
+                              {rincian.map((stat) => (
+                                <Box
+                                  key={stat.label}
+                                  sx={{
+                                    p: 1.25,
+                                    borderRadius: "10px",
+                                    backgroundColor: "#F4F7F4",
+                                    minWidth: 0,
+                                  }}
+                                >
+                                  <Typography
+                                    variant="caption"
+                                    sx={{
+                                      display: "block",
+                                      color: "#526756",
+                                      fontWeight: 600,
+                                      overflowWrap: "anywhere",
+                                    }}
+                                  >
+                                    {stat.label}
+                                  </Typography>
+                                  <Typography
+                                    variant="h6"
+                                    sx={{ color: "#1B2A1E", fontWeight: 800, mt: 0.25 }}
+                                  >
+                                    {formatJumlah(stat.jumlah)}
+                                  </Typography>
+                                </Box>
+                              ))}
+                            </Box>
+                          </CardContent>
+                        </Card>
+                      </motion.div>
                     );
-                  })
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={6} align="center" sx={{ py: 6, color: "#8E9E90" }}>
-                      Tidak ada santri yang cocok dengan filter atau pencarian.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-
-          <Box
-            sx={{
-              p: 2,
-              px: 3,
-              backgroundColor: "#FCFDFC",
-              borderTop: "1px solid #EEF3ED",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <Typography variant="caption" color="text.secondary">
-              Menampilkan {filteredPendaftaran.length} dari {pendaftaranList.length} data pendaftaran
-            </Typography>
-
-            <Button
-              endIcon={<ArrowForward sx={{ fontSize: 16 }} />}
-              onClick={() => navigate("/admin/data-santri")}
-              sx={{ color: "#2E6F40", fontWeight: 700, fontSize: "0.82rem" }}
-            >
-              Lihat Seluruh Data Santri
-            </Button>
-          </Box>
-        </Paper>
+                  })}
+                </Box>
+              )}
+              <Typography
+                variant="caption"
+                sx={{ color: "#526756", display: "block", mt: 1.5 }}
+              >
+                Data yang belum ditautkan ke cabang tetap masuk dalam total keseluruhan.
+              </Typography>
+            </Box>
+          </>
+        )}
       </Stack>
-
-      <Snackbar
-        open={snackbar.open}
-        autoHideDuration={3000}
-        onClose={() => setSnackbar({ ...snackbar, open: false })}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-      >
-        <Alert severity="success" sx={{ borderRadius: "10px" }}>
-          {snackbar.message}
-        </Alert>
-      </Snackbar>
     </LayoutAdmin>
   );
 }

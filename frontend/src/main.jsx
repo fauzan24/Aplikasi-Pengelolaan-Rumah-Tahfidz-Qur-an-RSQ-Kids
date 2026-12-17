@@ -9,6 +9,7 @@ import { ProgresBelajarProvider } from './context/ProgresBelajarContext.jsx'
 import { PengajarProvider } from './context/PengajarContext.jsx'
 import { KelasProvider } from './context/KelasContext.jsx'
 import { RaportProvider } from './context/RaportContext.jsx'
+import { PeriodeAkademikProvider } from './context/PeriodeAkademikContext.jsx'
 import { theme } from './theme/theme.js'
 
 createRoot(document.getElementById('root')).render(
@@ -16,17 +17,19 @@ createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <ThemeProvider theme={theme}>
         <CssBaseline />
-        <NilaiProvider>
-          <ProgresBelajarProvider>
-            <PengajarProvider>
-              <KelasProvider>
-                <RaportProvider>
-                  <App />
-                </RaportProvider>
-              </KelasProvider>
-            </PengajarProvider>
-          </ProgresBelajarProvider>
-        </NilaiProvider>
+        <PeriodeAkademikProvider>
+          <NilaiProvider>
+            <ProgresBelajarProvider>
+              <PengajarProvider>
+                <KelasProvider>
+                  <RaportProvider>
+                    <App />
+                  </RaportProvider>
+                </KelasProvider>
+              </PengajarProvider>
+            </ProgresBelajarProvider>
+          </NilaiProvider>
+        </PeriodeAkademikProvider>
       </ThemeProvider>
     </BrowserRouter>
   </StrictMode>,

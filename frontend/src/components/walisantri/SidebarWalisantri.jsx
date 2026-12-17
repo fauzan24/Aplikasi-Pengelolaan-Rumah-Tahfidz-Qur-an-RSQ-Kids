@@ -20,6 +20,7 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { Link, NavLink } from "react-router-dom";
+import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 
 const menuWali = [
   { label: "Beranda", to: "/walisantri/dashboard", icon: DashboardOutlined },
@@ -33,6 +34,7 @@ const drawerWidth = 260;
 
 export default function SidebarWalisantri({ isOpen = false, onClose }) {
   const isMobile = useMediaQuery("(max-width:900px)");
+  const { periode } = usePeriodeAkademik();
 
   const content = (
     <Box
@@ -215,13 +217,13 @@ export default function SidebarWalisantri({ isOpen = false, onClose }) {
           variant="subtitle2"
           sx={{ fontWeight: 700, color: "#FFFFFF", fontSize: "0.9rem" }}
         >
-          2026 / 2027
+          {periode?.tahunAjaran || "Memuat..."}
         </Typography>
         <Typography
           variant="caption"
           sx={{ color: "#B3CBBB", display: "block", fontSize: "0.75rem" }}
         >
-          Semester Ganjil · Aktif
+          Semester {periode?.semester || "…"} · Aktif
         </Typography>
       </Box>
     </Box>

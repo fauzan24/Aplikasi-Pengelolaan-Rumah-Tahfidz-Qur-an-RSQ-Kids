@@ -37,10 +37,12 @@ import {
 import { useNavigate } from "react-router-dom";
 import LayoutPengajar from "../../components/pengajar/LayoutPengajar";
 import { useNilai } from "../../context/NilaiContext";
+import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 
 export default function DashboardPengajar({ onLogout, onNavigate }) {
   const navigate = useNavigate();
   const { santri } = useNilai();
+  const { periode } = usePeriodeAkademik();
   const [keyword, setKeyword] = useState("");
   const [filterKelas, setFilterKelas] = useState("Semua");
   const [filterStatus, setFilterStatus] = useState("Semua");
@@ -176,7 +178,7 @@ export default function DashboardPengajar({ onLogout, onNavigate }) {
           >
             <Box>
               <Chip
-                label="SEMESTER GANJIL · T.A 2026/2027"
+                label={`SEMESTER ${periode?.semester || "…"} · T.A ${periode?.tahunAjaran || "…"}`}
                 size="small"
                 sx={{
                   backgroundColor: "rgba(255,255,255,0.15)",

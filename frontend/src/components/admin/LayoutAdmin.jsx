@@ -68,7 +68,6 @@ export default function LayoutAdmin({ pengguna: propPengguna, onNavigate, onLogo
           flexDirection: "column",
           minWidth: 0,
           minHeight: "100vh",
-          overflow: "hidden",
         }}
       >
         {/* Modern Top App Bar */}
@@ -274,7 +273,6 @@ export default function LayoutAdmin({ pengguna: propPengguna, onNavigate, onLogo
           sx={{
             flex: 1,
             p: { xs: 2, sm: 3, md: 4 },
-            overflowY: "auto",
           }}
         >
           {children}

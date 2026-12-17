@@ -25,6 +25,7 @@ import KelolaCabang from "./pages/admin/KelolaCabang";
 import PembayaranSPP from "./pages/admin/PembayaranSPP";
 import RaportAdmin from "./pages/admin/RaportAdmin";
 import ProfilAdmin from "./pages/admin/ProfilAdmin";
+import PengaturanAkademik from "./pages/admin/PengaturanAkademik";
 import LayoutAdmin from "./components/admin/LayoutAdmin";
 
 // PENGAJAR
@@ -216,7 +217,7 @@ function App() {
           <Route path="pembayaran-spp/:santriId" element={<PembayaranSPP {...pageProps} />} />
           <Route path="raport" element={<RaportAdmin {...pageProps} />} />
           <Route path="profil" element={<ProfilAdmin {...pageProps} />} />
-          <Route path="pengaturan" element={<DashboardAdmin {...pageProps} />} />
+          <Route path="pengaturan" element={<PengaturanAkademik {...pageProps} />} />
         </Route>
 
         {/* PENGAJAR */}
