@@ -23,7 +23,7 @@ import {
   TextField,
   Typography
 } from '@mui/material';
-import { akunDummy } from '../../data/akunDummy';
+
 
 const Login = ({ onLogin }) => {
   const [isRegister, setIsRegister] = useState(false);
@@ -36,6 +36,7 @@ const Login = ({ onLogin }) => {
     rememberMe: false
   });
   const [loginError, setLoginError] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
 
   const handleChange = (event) => {
     const { name, value, checked, type } = event.target;
@@ -46,42 +47,71 @@ const Login = ({ onLogin }) => {
     }));
   };
 
-  const handleSubmit = (event) => {
-    event.preventDefault();
 
-    if (isRegister) {
-      if (
-        !formData.username.trim() ||
-        !formData.email.trim() ||
-        !formData.password
-      ) {
-        alert('Semua data pendaftaran wajib diisi!');
-        return;
-      }
+const handleSubmit = async (event) => {
+  console.log('LOGIN API BARU DIJALANKAN');
+  event.preventDefault();
 
-      alert('Fitur pendaftaran belum terhubung ke database.');
+  if (isRegister) {
+    if (
+      !formData.username.trim() ||
+      !formData.email.trim() ||
+      !formData.password
+    ) {
+      alert('Semua data pendaftaran wajib diisi!');
       return;
     }
 
-    if (!formData.username.trim() || !formData.password) {
-      setLoginError('Nama pengguna dan kata sandi wajib diisi.');
-      return;
+    alert('Fitur pendaftaran belum terhubung ke database.');
+    return;
+  }
+
+  if (!formData.username.trim() || !formData.password) {
+    setLoginError('Nama pengguna dan kata sandi wajib diisi.');
+    return;
+  }
+
+  try {
+    setIsLoading(true);
+    setLoginError('');
+
+    const response = await fetch('http://localhost:5000/api/login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        username: formData.username.trim(),
+        password: formData.password,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Login gagal.');
     }
 
-    const akun = akunDummy.find(
-      (data) =>
-        data.username === formData.username.trim().toLowerCase() &&
-        data.password === formData.password
+    localStorage.removeItem('token');
+    sessionStorage.removeItem('token');
+
+    if (formData.rememberMe) {
+      localStorage.setItem('token', data.token);
+    } else {
+      sessionStorage.setItem('token', data.token);
+    }
+
+    onLogin?.(data.pengguna);
+  } catch (error) {
+    setLoginError(
+      error.message === 'Failed to fetch'
+        ? 'Tidak dapat terhubung ke server.'
+        : error.message
     );
-
-    if (!akun) {
-      setLoginError('Nama pengguna atau kata sandi tidak sesuai.');
-      return;
-    }
-
-    const { password: _password, ...pengguna } = akun;
-    onLogin?.(pengguna);
-  };
+  } finally {
+    setIsLoading(false);
+  }
+};
 
   return (
     <Box
@@ -605,6 +635,7 @@ const Login = ({ onLogin }) => {
                 <Button
                   type="submit"
                   variant="contained"
+                  disabled={isLoading}
                   sx={{
                     minHeight: 40,
                     borderRadius: 2,
@@ -615,7 +646,7 @@ const Login = ({ onLogin }) => {
                     '&:hover': { backgroundColor: '#1D4F2C' }
                   }}
                 >
-                  {isRegister ? 'DAFTAR' : 'MASUK'}
+                  {isRegister ? 'DAFTAR' : isLoading ? 'MEMPROSES...' : 'MASUK'}
                 </Button>
               </Box>
 

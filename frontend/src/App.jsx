@@ -106,33 +106,49 @@ function RequireRole({ pengguna, role }) {
 
 function App() {
   // DATA PENGGUNA
-  const [pengguna, setPengguna] = useState(() => {
-    try {
-      const dataTersimpan = sessionStorage.getItem("pengguna");
-      return dataTersimpan ? JSON.parse(dataTersimpan) : null;
-    } catch {
-      return null;
-    }
-  });
+const [pengguna, setPengguna] = useState(() => {
+  try {
+    const dataTersimpan =
+      localStorage.getItem("pengguna") ||
+      sessionStorage.getItem("pengguna");
+
+    return dataTersimpan ? JSON.parse(dataTersimpan) : null;
+  } catch {
+    return null;
+  }
+});
 
   const navigate = useNavigate();
 
-  // LOGIN
-  const handleLogin = (akun) => {
-    sessionStorage.setItem("pengguna", JSON.stringify(akun));
-    setPengguna(akun);
+// LOGIN
+const handleLogin = (akun) => {
+  const tokenTersimpan = localStorage.getItem("token");
 
-    navigate(halamanAwal[akun.role] ?? "/login", {
-      replace: true,
-    });
-  };
-
-  // LOGOUT
-  const handleLogout = () => {
+  if (tokenTersimpan) {
+    localStorage.setItem("pengguna", JSON.stringify(akun));
     sessionStorage.removeItem("pengguna");
-    setPengguna(null);
-    navigate("/login", { replace: true });
-  };
+  } else {
+    sessionStorage.setItem("pengguna", JSON.stringify(akun));
+    localStorage.removeItem("pengguna");
+  }
+
+  setPengguna(akun);
+
+  navigate(halamanAwal[akun.role] ?? "/login", {
+    replace: true,
+  });
+};
+
+// LOGOUT
+const handleLogout = () => {
+  localStorage.removeItem("token");
+  localStorage.removeItem("pengguna");
+  sessionStorage.removeItem("token");
+  sessionStorage.removeItem("pengguna");
+
+  setPengguna(null);
+  navigate("/login", { replace: true });
+};
 
   // NAVIGASI MENU
   const handleMenuNavigate = (label) => {
