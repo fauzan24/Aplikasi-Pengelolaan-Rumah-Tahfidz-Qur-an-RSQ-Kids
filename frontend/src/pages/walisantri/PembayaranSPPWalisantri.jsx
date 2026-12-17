@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AccountBalanceWalletOutlined,
   ArrowBack,
@@ -11,6 +11,7 @@ import {
   Box,
   Button,
   Chip,
+  MenuItem,
   Paper,
   Stack,
   Table,
@@ -19,15 +20,16 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TextField,
   Typography,
   useTheme,
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import LayoutWalisantri from "../../components/walisantri/LayoutWalisantri";
-import { dataSantriProgres } from "../../data/santriProgres";
+import { getPembayaranSpp } from "../../api/pembayaranSpp";
+import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 import {
   buatStatusPembayaran,
-  dataSantriSPP,
   formatRupiah,
   nominalSPP,
 } from "../../data/pembayaranSPP";
@@ -55,14 +57,28 @@ function StatusPembayaran({ status }) {
 export default function PembayaranSPPWalisantri({ pengguna, onLogout }) {
   const theme = useTheme();
   const navigate = useNavigate();
+  const {
+    periode,
+    loading: periodeLoading,
+    error: periodeError,
+    muatUlang: muatUlangPeriode,
+  } = usePeriodeAkademik();
+  const santriId = pengguna?.santriId;
+  const [tahunAjaranPilihan, setTahunAjaranPilihan] = useState("");
+  const [santri, setSantri] = useState(null);
+  const [dataLoading, setDataLoading] = useState(true);
+  const [dataError, setDataError] = useState("");
+  const [ulangData, setUlangData] = useState(0);
   const [sekarang] = useState(() => new Date());
-  const tahunSekarang = sekarang.getFullYear();
-  const bulanSekarang = sekarang.getMonth() + 1;
-  const santriId = pengguna?.santriId || (pengguna?.id === "WALI001" ? "RSQ006" : null);
-  const santri = dataSantriSPP.find((item) => item.id === santriId);
-  const profilSantri = dataSantriProgres.find((item) => item.id === santriId);
+  const tahunAjaran = tahunAjaranPilihan || periode?.tahunAjaran || "";
+  const tahunArsip =
+    tahunAjaran !== periode?.tahunAjaran ||
+    periode?.arsipTahunAjaran.includes(tahunAjaran);
+  const tahunTersedia = [
+    ...new Set([periode?.tahunAjaran, ...(periode?.arsipTahunAjaran || [])].filter(Boolean)),
+  ].sort((a, b) => b.localeCompare(a));
   const riwayatPembayaran = santri
-    ? buatStatusPembayaran(santri, {}, tahunSekarang, bulanSekarang)
+    ? buatStatusPembayaran(santri, tahunAjaran, sekarang)
     : [];
   const jumlahTunggakan = riwayatPembayaran.filter(
     (item) => item.status === "Menunggak" || item.status === "Belum Lunas"
@@ -71,21 +87,66 @@ export default function PembayaranSPPWalisantri({ pengguna, onLogout }) {
     (item) => item.status === "Lunas"
   ).length;
 
+  useEffect(() => {
+    if (!periode || !tahunAjaran || !santriId) return undefined;
+    const controller = new AbortController();
+    getPembayaranSpp(tahunAjaran, controller.signal, santriId)
+      .then((data) => {
+        if (!Array.isArray(data)) throw new Error("Respons pembayaran SPP tidak valid.");
+        setSantri(data.find((item) => String(item.id) === String(santriId)) || null);
+        setDataError("");
+      })
+      .catch((error) => {
+        if (error.name !== "AbortError") {
+          setDataError(error.message || "Data pembayaran SPP gagal dimuat.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setDataLoading(false);
+      });
+    return () => controller.abort();
+  }, [periode, santriId, tahunAjaran, ulangData]);
+
   return (
     <LayoutWalisantri pengguna={pengguna} onLogout={onLogout}>
       <Stack spacing={3} sx={{ width: "100%", maxWidth: 1280, mx: "auto", pb: 4 }}>
-        {!santri ? (
+        {periodeLoading ? (
+          <Alert severity="info" role="status">Memuat periode akademik...</Alert>
+        ) : periodeError ? (
+          <Alert severity="error" action={<Button color="inherit" onClick={muatUlangPeriode}>Coba lagi</Button>}>
+            Periode akademik gagal dimuat: {periodeError}
+          </Alert>
+        ) : !santriId ? (
+          <Alert severity="info">
+            Akun wali belum terhubung dengan NIS santri. Silakan hubungi administrator.
+          </Alert>
+        ) : dataLoading ? (
+          <Alert severity="info" role="status">Memuat riwayat pembayaran SPP...</Alert>
+        ) : dataError ? (
+          <Alert
+            severity="error"
+            action={
+              <Button
+                color="inherit"
+                onClick={() => {
+                  setDataLoading(true);
+                  setDataError("");
+                  setUlangData((count) => count + 1);
+                }}
+              >
+                Coba lagi
+              </Button>
+            }
+          >
+            Data pembayaran SPP gagal dimuat: {dataError}
+          </Alert>
+        ) : !santri ? (
           <Alert severity="info">
             Data pembayaran belum tersedia atau belum terhubung ke akun wali ini.
-            Silakan hubungi administrator.
           </Alert>
         ) : (
           <>
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={2}
-              sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}
-            >
+            <Stack spacing={2}>
               <Box>
                 <Button
                   startIcon={<ArrowBack />}
@@ -98,16 +159,47 @@ export default function PembayaranSPPWalisantri({ pengguna, onLogout }) {
                   Riwayat SPP Santri
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {santri.id} · {profilSantri?.nama || santri.nama} · Tahun {tahunSekarang}
+                  {santri.id} · {santri.nama} · T.A. {tahunAjaran}
                 </Typography>
               </Box>
-              <Chip
-                icon={<CalendarMonthOutlined />}
-                label={`${sekarang.toLocaleDateString("id-ID", { month: "long" })} ${tahunSekarang}`}
-                color="primary"
-                variant="outlined"
-              />
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={1.5}
+                alignItems={{ sm: "center" }}
+              >
+                <TextField
+                  select
+                  size="small"
+                  label="Tahun ajaran"
+                  value={tahunAjaran}
+                  onChange={(event) => {
+                    setDataLoading(true);
+                    setDataError("");
+                    setTahunAjaranPilihan(event.target.value);
+                  }}
+                  sx={{ width: { xs: "100%", sm: 220 }, minWidth: 0 }}
+                >
+                  {tahunTersedia.map((tahun) => (
+                    <MenuItem key={tahun} value={tahun}>
+                      {tahun}{tahun === tahunAjaran && tahunArsip ? " (Arsip dipilih)" : tahun === periode.tahunAjaran && !periode.arsipTahunAjaran.includes(tahun) ? " (Aktif)" : " (Arsip)"}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <Chip
+                  icon={<CalendarMonthOutlined />}
+                  label={tahunAjaran}
+                  color="primary"
+                  variant="outlined"
+                  sx={{ alignSelf: "flex-start" }}
+                />
+              </Stack>
             </Stack>
+
+            {tahunArsip && (
+              <Alert severity="info">
+                Tahun ajaran {tahunAjaran} adalah arsip. Riwayat pembayaran hanya dapat dilihat.
+              </Alert>
+            )}
 
             <Paper
               elevation={0}
@@ -155,7 +247,7 @@ export default function PembayaranSPPWalisantri({ pengguna, onLogout }) {
               <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 2 }}>
                 <InfoOutlined color="primary" fontSize="small" />
                 <Typography variant="body2" color="text.secondary">
-                  Riwayat status pembayaran setiap bulan pada tahun {tahunSekarang}.
+                  Riwayat status pembayaran setiap bulan pada tahun ajaran {tahunAjaran}.
                 </Typography>
               </Stack>
               <TableContainer>

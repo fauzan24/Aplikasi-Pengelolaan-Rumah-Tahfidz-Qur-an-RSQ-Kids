@@ -42,14 +42,16 @@ import {
   Alert,
 } from "@mui/material";
 import LayoutAdmin from "../../components/admin/LayoutAdmin";
+import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 import { getCabang } from "../../api/cabang";
-import { getKelas } from "../../api/kelas";
 import {
   createSantri,
   deleteSantri,
   getSantri,
   updateSantri,
 } from "../../api/santri";
+import { useKelasCabang } from "../../hooks/useKelasCabang";
+import { cocokKelasSantri } from "../../utils/kelasFilter";
 
 const buatFormKosong = () => ({
   nama: "",
@@ -89,13 +91,11 @@ const getFieldError = (field, value) => {
 };
 
 export default function DataSantri({ onNavigate, onLogout }) {
+  const { periode, loading: periodeLoading } = usePeriodeAkademik();
   const [dataSantri, setDataSantri] = useState([]);
   const [dataCabang, setDataCabang] = useState([]);
-  const [dataKelas, setDataKelas] = useState([]);
   const [cabangLoading, setCabangLoading] = useState(true);
   const [cabangError, setCabangError] = useState("");
-  const [kelasLoading, setKelasLoading] = useState(false);
-  const [kelasError, setKelasError] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -103,6 +103,16 @@ export default function DataSantri({ onNavigate, onLogout }) {
   const [keyword, setKeyword] = useState("");
   const [kategori, setKategori] = useState("Semua");
   const [filterCabang, setFilterCabang] = useState("Semua");
+  const {
+    dataKelas,
+    kelasTersedia,
+    opsiFilterKelas,
+    filterKelas,
+    setFilterKelas,
+    loading: kelasLoading,
+    error: kelasError,
+    muatUlang: muatDataKelas,
+  } = useKelasCabang(filterCabang);
   const [dialogTerbuka, setDialogTerbuka] = useState(false);
   const [dialogHapusTerbuka, setDialogHapusTerbuka] = useState(false);
   const [form, setForm] = useState(buatFormKosong);
@@ -137,22 +147,6 @@ export default function DataSantri({ onNavigate, onLogout }) {
     }
   }, []);
 
-  const muatDataKelas = useCallback(async () => {
-    setKelasLoading(true);
-    setKelasError("");
-    try {
-      const data = await getKelas();
-      if (!Array.isArray(data)) {
-        throw new Error("Respons daftar kelas tidak valid.");
-      }
-      setDataKelas(data);
-    } catch (error) {
-      setKelasError(error.message || "Daftar kelas gagal dimuat.");
-    } finally {
-      setKelasLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
     const controller = new AbortController();
     void muatDataSantri(controller.signal);
@@ -173,6 +167,16 @@ export default function DataSantri({ onNavigate, onLogout }) {
   const kelasUntukCabang = dataKelas.filter(
     (kelas) => String(kelas.cabangId) === String(form.cabangId),
   );
+  const opsiFilterCabang = [
+    { id: "Semua", label: "Semua Cabang" },
+    ...dataCabang.map((cabang) => ({
+      id: String(cabang.id),
+      label: cabang.nama,
+    })),
+    ...(dataSantri.some((santri) => !santri.cabangId)
+      ? [{ id: "Belum ditentukan", label: "Belum ditentukan" }]
+      : []),
+  ];
 
   const dataTampil = dataSantri.filter((santri) => {
     const pencarian = keyword.trim().toLowerCase();
@@ -183,20 +187,15 @@ export default function DataSantri({ onNavigate, onLogout }) {
       (santri.namaIbu || "").toLowerCase().includes(pencarian) ||
       (santri.cabangNama || "").toLowerCase().includes(pencarian);
 
-    const cocokKategori =
-      kategori === "Semua" ||
-      (kategori === "Waiting list"
-        ? santri.status === "Waiting list"
-        : kategori === "Nonaktif"
-          ? santri.status === "Nonaktif"
-          : santri.kelas === kategori);
+    const cocokStatus = kategori === "Semua" || santri.status === kategori;
     const cocokCabang =
       filterCabang === "Semua" ||
       (filterCabang === "Belum ditentukan"
         ? !santri.cabangId
         : String(santri.cabangId) === filterCabang);
+    const cocokKelas = cocokKelasSantri(santri, filterKelas, kelasTersedia);
 
-    return cocokPencarian && cocokKategori && cocokCabang;
+    return cocokPencarian && cocokStatus && cocokCabang && cocokKelas;
   });
 
   const bukaFormTambah = () => {
@@ -324,6 +323,10 @@ export default function DataSantri({ onNavigate, onLogout }) {
             <Typography variant="body2" color="text.secondary">
               Pantau status santri, pembagian kelas, serta kontak wali santri RSQ-Kids.
             </Typography>
+            <Typography variant="caption" sx={{ display: "block", color: "#526756", mt: 0.5 }}>
+              Data induk seluruh periode · Periode aktif:{" "}
+              {periodeLoading ? "memuat..." : periode ? `${periode.tahunAjaran}, Semester ${periode.semester}` : "belum tersedia"}
+            </Typography>
           </Box>
 
         </Stack>
@@ -357,47 +360,18 @@ export default function DataSantri({ onNavigate, onLogout }) {
             Tambahkan cabang terlebih dahulu sebelum mendaftarkan santri.
           </Alert>
         ) : null}
-
-        <Stack spacing={1}>
-          <Stack direction="row" spacing={0.75} alignItems="center">
-            <BusinessOutlined sx={{ fontSize: 18, color: "#2E6F40" }} aria-hidden="true" />
-            <Typography variant="body2" sx={{ fontWeight: 700, color: "#38533D" }}>
-              Pilih Cabang
-            </Typography>
-          </Stack>
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-            {[
-              { id: "Semua", label: "Semua Cabang" },
-              ...dataCabang.map((cabang) => ({
-                id: String(cabang.id),
-                label: cabang.nama,
-              })),
-              ...(dataSantri.some((santri) => !santri.cabangId)
-                ? [{ id: "Belum ditentukan", label: "Belum ditentukan" }]
-                : []),
-            ].map((cabang) => {
-              const active = filterCabang === cabang.id;
-              return (
-                <Chip
-                  key={cabang.id}
-                  label={cabang.label}
-                  onClick={() => setFilterCabang(cabang.id)}
-                  clickable
-                  aria-pressed={active}
-                  sx={{
-                    minHeight: 44,
-                    fontWeight: 700,
-                    backgroundColor: active ? "#2E6F40" : "#F1F5F1",
-                    color: active ? "#FFFFFF" : "#38533D",
-                    "&:hover": {
-                      backgroundColor: active ? "#245A33" : "#E2EBE2",
-                    },
-                  }}
-                />
-              );
-            })}
-          </Box>
-        </Stack>
+        {kelasError && (
+          <Alert
+            severity="error"
+            action={
+              <Button onClick={muatDataKelas} sx={{ minHeight: 44 }}>
+                Muat ulang
+              </Button>
+            }
+          >
+            Daftar kelas gagal dimuat: {kelasError}
+          </Alert>
+        )}
 
         {/* Summary Cards */}
         <Box
@@ -480,42 +454,29 @@ export default function DataSantri({ onNavigate, onLogout }) {
         >
           {/* Controls Bar */}
           <Box sx={{ p: { xs: 2, sm: 2.75 }, borderBottom: "1px solid #EEF3ED" }}>
-            <Stack
-              direction={{ xs: "column", md: "row" }}
-              spacing={2}
-              alignItems={{ md: "center" }}
-              justifyContent="space-between"
-            >
-              <Stack
-                direction={{ xs: "column", sm: "row" }}
-                spacing={1.5}
-                sx={{ width: { xs: "100%", md: "auto" } }}
+            <Stack spacing={1.5}>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: {
+                    xs: "repeat(2, minmax(0, 1fr))",
+                    md: "minmax(0, 1fr) minmax(200px, 240px) auto",
+                  },
+                  gap: 1.5,
+                  alignItems: "center",
+                }}
               >
-                <Button
-                  variant="contained"
-                  color="primary"
-                  size="small"
-                  startIcon={<Add fontSize="small" />}
-                  onClick={bukaFormTambah}
-                  disabled={loading || cabangLoading || Boolean(cabangError) || dataCabang.length === 0}
-                  sx={{
-                    height: { xs: 44, sm: 48 },
-                    minHeight: { xs: 44, sm: 48 },
-                    px: 1.5,
-                    fontSize: "0.8125rem",
-                    flexShrink: 0,
-                  }}
-                >
-                  Tambah Santri Baru
-                </Button>
-
                 <TextField
+                  fullWidth
                   size="small"
                   label="Cari santri"
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
                   placeholder="Cari berdasarkan nama, NIS, atau wali..."
-                  sx={{ width: { xs: "100%", sm: 360 } }}
+                  sx={{
+                    minWidth: 0,
+                    "& .MuiInputBase-root": { minHeight: 44 },
+                  }}
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">
@@ -536,47 +497,136 @@ export default function DataSantri({ onNavigate, onLogout }) {
                     ),
                   }}
                 />
-              </Stack>
-
-              {/* Category Pills Filter */}
-              <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1 }}>
-                {[
-                  { id: "Semua", label: "Semua Data" },
-                  { id: "Pagi", label: "Kelas Pagi" },
-                  { id: "Sore", label: "Kelas Sore" },
-                  { id: "Malam", label: "Kelas Malam" },
-                  { id: "Waiting list", label: "Waiting List" },
-                  { id: "Nonaktif", label: "Nonaktif" },
-                ].map((cat) => {
-                  const active = kategori === cat.id;
-                  return (
-                    <Chip
-                      key={cat.id}
-                      label={cat.label}
-                      onClick={() => setKategori(cat.id)}
-                      clickable
-                      aria-pressed={active}
-                      sx={{
-                        minHeight: 44,
-                        cursor: "pointer",
-                        fontWeight: 700,
-                        fontSize: "0.8rem",
-                        py: 0.5,
-                        backgroundColor: active ? "#2E6F40" : "#F1F5F1",
-                        color: active ? "#FFFFFF" : "#4A5E4E",
-                        "&:hover": {
-                          backgroundColor: active ? "#245A33" : "#E2EBE2",
-                        },
-                      }}
+                <TextField
+                  select
+                  fullWidth
+                  size="small"
+                  label="Kelas"
+                  value={filterKelas}
+                  onChange={(event) => setFilterKelas(event.target.value)}
+                  disabled={kelasLoading || Boolean(kelasError)}
+                  helperText={kelasLoading ? "Memuat daftar kelas..." : ""}
+                  sx={{
+                    minWidth: 0,
+                    "& .MuiInputBase-root": { minHeight: 44 },
+                  }}
+                >
+                  <MenuItem value="Semua">Semua Kelas</MenuItem>
+                  {opsiFilterKelas.map((opsi) => (
+                    <MenuItem key={opsi.value} value={opsi.value}>
+                      {opsi.label}
+                    </MenuItem>
+                  ))}
+                  {!opsiFilterKelas.length && !kelasLoading && (
+                    <MenuItem disabled>Belum ada kelas di cabang ini</MenuItem>
+                  )}
+                </TextField>
+                <Button
+                  variant="contained"
+                  color="primary"
+                  size="small"
+                  startIcon={<Add fontSize="small" />}
+                  onClick={bukaFormTambah}
+                  disabled={loading || cabangLoading || Boolean(cabangError) || dataCabang.length === 0}
+                  sx={{
+                    height: { xs: 44, sm: 48 },
+                    minHeight: { xs: 44, sm: 48 },
+                    px: 2,
+                    fontSize: "0.875rem",
+                    flexShrink: 0,
+                    whiteSpace: "nowrap",
+                    gridColumn: { xs: "1 / -1", md: "auto" },
+                    justifySelf: { xs: "start", md: "end" },
+                  }}
+                >
+                  Tambah Santri Baru
+                </Button>
+              </Box>
+              <Box>
+                <Stack spacing={1}>
+                  <Stack direction="row" spacing={0.75} alignItems="center">
+                    <BusinessOutlined
+                      sx={{ fontSize: 18, color: "primary.main" }}
+                      aria-hidden="true"
                     />
-                  );
-                })}
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                      Pilih Cabang
+                    </Typography>
+                    {cabangLoading && (
+                      <Typography role="status" variant="caption" color="text.secondary">
+                        Memuat daftar cabang...
+                      </Typography>
+                    )}
+                  </Stack>
+                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+                    {opsiFilterCabang.map((cabang) => {
+                      const active = filterCabang === cabang.id;
+                      return (
+                        <Chip
+                          key={cabang.id}
+                          label={cabang.label}
+                          onClick={() => {
+                            setFilterCabang(cabang.id);
+                            setFilterKelas("Semua");
+                          }}
+                          clickable
+                          disabled={cabangLoading || Boolean(cabangError)}
+                          aria-pressed={active}
+                          sx={{
+                            minHeight: 44,
+                            fontWeight: 700,
+                            backgroundColor: active ? "primary.main" : "action.hover",
+                            color: active ? "primary.contrastText" : "text.primary",
+                            "&:hover": {
+                              backgroundColor: active ? "primary.dark" : "action.selected",
+                            },
+                          }}
+                        />
+                      );
+                    })}
+                  </Box>
+                </Stack>
+              </Box>
+              <Stack component="section" spacing={1} aria-label="Filter status santri">
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                  Status Santri
+                </Typography>
+                <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1 }}>
+                  {[
+                    { id: "Semua", label: "Semua Data" },
+                    { id: "Waiting list", label: "Waiting List" },
+                    { id: "Nonaktif", label: "Nonaktif" },
+                  ].map((cat) => {
+                    const active = kategori === cat.id;
+                    return (
+                      <Chip
+                        key={cat.id}
+                        label={cat.label}
+                        onClick={() => setKategori(cat.id)}
+                        clickable
+                        aria-pressed={active}
+                        sx={{
+                          minHeight: 44,
+                          cursor: "pointer",
+                          fontWeight: 700,
+                          fontSize: "0.8rem",
+                          py: 0.5,
+                          backgroundColor: active ? "#2E6F40" : "#F1F5F1",
+                          color: active ? "#FFFFFF" : "#4A5E4E",
+                          "&:hover": {
+                            backgroundColor: active ? "#245A33" : "#E2EBE2",
+                          },
+                        }}
+                      />
+                    );
+                  })}
+                </Stack>
               </Stack>
             </Stack>
           </Box>
 
           {/* Table */}
-          <Box sx={{ display: { xs: "block", xl: "none" }, p: { xs: 1.5, sm: 2 } }}>
+          <Box sx={{ display: { xs: "block", md: "none" }, p: { xs: 1.5, sm: 2 } }}>
             {loading ? (
               <Stack role="status" aria-live="polite" direction="row" spacing={1.5} alignItems="center" sx={{ py: 4, justifyContent: "center" }}>
                 <CircularProgress size={22} aria-hidden="true" />
@@ -673,7 +723,7 @@ export default function DataSantri({ onNavigate, onLogout }) {
             )}
           </Box>
 
-          <TableContainer sx={{ display: { xs: "none", xl: "block" } }}>
+          <TableContainer sx={{ display: { xs: "none", md: "block" } }}>
             <Table sx={{ minWidth: 1200 }}>
               <TableHead>
                 <TableRow>

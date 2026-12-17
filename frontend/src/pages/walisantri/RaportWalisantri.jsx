@@ -7,6 +7,7 @@ import {
   VisibilityOutlined,
 } from "@mui/icons-material";
 import {
+  Alert,
   Avatar,
   Box,
   Button,
@@ -32,18 +33,27 @@ import {
 import LayoutWalisantri from "../../components/walisantri/LayoutWalisantri";
 import { useRaport } from "../../context/RaportContext";
 
-const hitungRataRata = (nilai) =>
-  nilai.length
+const hitungRataRata = (nilai) => {
+  const nilaiTerisi = nilai.filter(
+    (item) => item.nilai !== null && Number.isFinite(Number(item.nilai))
+  );
+  return nilaiTerisi.length
     ? (
-        nilai.reduce((total, item) => total + Number(item.nilai || 0), 0) /
-        nilai.length
+        nilaiTerisi.reduce((total, item) => total + Number(item.nilai), 0) /
+        nilaiTerisi.length
       ).toFixed(1)
-    : "0.0";
+    : "—";
+};
 
 export default function RaportWalisantri({ pengguna, onLogout }) {
   const theme = useTheme();
   const santriId = pengguna?.santriId || (pengguna?.id === "WALI001" ? "RSQ006" : null);
-  const { raport: semuaRaport } = useRaport();
+  const {
+    raport: semuaRaport,
+    loading,
+    error,
+    muatUlang,
+  } = useRaport();
   const riwayatRaport = useMemo(
     () =>
       semuaRaport
@@ -83,7 +93,20 @@ export default function RaportWalisantri({ pengguna, onLogout }) {
           </Typography>
         </Box>
 
-        {!raport ? (
+        {loading ? (
+          <Alert severity="info">Memuat raport dari nilai yang tersimpan...</Alert>
+        ) : error ? (
+          <Alert
+            severity="error"
+            action={
+              <Button color="inherit" size="small" onClick={muatUlang}>
+                Muat ulang
+              </Button>
+            }
+          >
+            Raport gagal dimuat: {error}
+          </Alert>
+        ) : !raport ? (
           <Paper
             elevation={0}
             sx={{
@@ -238,16 +261,21 @@ export default function RaportWalisantri({ pengguna, onLogout }) {
                           {item.pelajaran}
                         </TableCell>
                         <TableCell align="center" sx={{ fontWeight: 800 }}>
-                          {item.nilai}
+                          {item.nilai === null ? "Belum diisi" : item.nilai}
                         </TableCell>
                         <TableCell align="center">
                           <Chip
-                            label={item.predikat}
+                            label={item.predikat || "—"}
                             size="small"
                             color={item.predikat === "A" ? "success" : "info"}
                           />
                         </TableCell>
-                        <TableCell>{item.catatan}</TableCell>
+                        <TableCell>
+                          {item.catatan ||
+                            (item.nilai === null
+                              ? "Catatan otomatis tersedia setelah nilai dimasukkan."
+                              : "Belum ada catatan perkembangan.")}
+                        </TableCell>
                       </TableRow>
                     ))}
                     <TableRow>
@@ -365,9 +393,16 @@ export default function RaportWalisantri({ pengguna, onLogout }) {
                       {raportTerpilih.nilai.map((item) => (
                         <TableRow key={item.pelajaran}>
                           <TableCell>{item.pelajaran}</TableCell>
-                          <TableCell align="center">{item.nilai}</TableCell>
-                          <TableCell align="center">{item.predikat}</TableCell>
-                          <TableCell>{item.catatan}</TableCell>
+                          <TableCell align="center">
+                            {item.nilai === null ? "Belum diisi" : item.nilai}
+                          </TableCell>
+                          <TableCell align="center">{item.predikat || "—"}</TableCell>
+                          <TableCell>
+                            {item.catatan ||
+                              (item.nilai === null
+                                ? "Catatan otomatis tersedia setelah nilai dimasukkan."
+                                : "Belum ada catatan perkembangan.")}
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

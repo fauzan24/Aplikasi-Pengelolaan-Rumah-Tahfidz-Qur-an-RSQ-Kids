@@ -44,6 +44,7 @@ import {
 import { getCabang } from "../../api/cabang";
 import { getPengajar } from "../../api/pengajar";
 import { useKelas } from "../../context/KelasContext";
+import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 
 const formKosong = {
   nama: "",
@@ -58,6 +59,7 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
   const navigate = useNavigate();
   const { cabangId: cabangIdDetail } = useParams();
   const { setDataKelas: setKelasContext } = useKelas();
+  const { periode, loading: periodeLoading } = usePeriodeAkademik();
   const [dataKelas, setDataKelas] = useState([]);
   const [kelasLoading, setKelasLoading] = useState(true);
   const [kelasError, setKelasError] = useState("");
@@ -346,6 +348,10 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
                 {cabangDetail.alamat || "Kelola kelas yang berada di cabang ini."}
               </Typography>
             )}
+            <Typography variant="caption" sx={{ display: "block", color: "#526756", mt: 0.5 }}>
+              Data induk seluruh periode · Periode aktif:{" "}
+              {periodeLoading ? "memuat..." : periode ? `${periode.tahunAjaran}, Semester ${periode.semester}` : "belum tersedia"}
+            </Typography>
           </Box>
           {cabangIdDetail && (
             <Button

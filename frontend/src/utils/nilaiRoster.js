@@ -1,9 +1,11 @@
+import { isSantriWaitingList } from "./santriStatus.js";
+
 export function gabungkanNilaiSantri(dataSantri, nilaiPeriode, periode, aspek) {
   const nilaiByNis = new Map(
     nilaiPeriode.map((item) => [item.nis, item])
   );
 
-  return dataSantri.map((santri) => {
+  return dataSantri.filter((santri) => !isSantriWaitingList(santri)).map((santri) => {
     const nilaiSantri = nilaiByNis.get(santri.id);
     return {
       nis: santri.id,

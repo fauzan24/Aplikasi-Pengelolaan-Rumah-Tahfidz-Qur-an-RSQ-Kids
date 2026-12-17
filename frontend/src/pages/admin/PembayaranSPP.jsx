@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowBack,
   CalendarMonthOutlined,
@@ -30,21 +30,24 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import LayoutAdmin from "../../components/admin/LayoutAdmin";
 import {
   bulanIndonesia,
   buatStatusPembayaran,
-  dataSantriSPP,
   formatRupiah,
   nominalSPP,
 } from "../../data/pembayaranSPP";
+import { getPembayaranSpp, updatePembayaranSpp } from "../../api/pembayaranSpp";
+import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 import { useCabangSantri } from "../../hooks/useCabangSantri";
+import { useKelasCabang } from "../../hooks/useKelasCabang";
 import {
   CABANG_BELUM_DITENTUKAN,
   cocokCabangSantri,
   SEMUA_CABANG,
 } from "../../utils/cabangFilter";
+import { cocokKelasSantri } from "../../utils/kelasFilter";
 
 function StatusPembayaran({ status }) {
   const warnaStatus = {
@@ -69,42 +72,109 @@ function StatusPembayaran({ status }) {
 export default function PembayaranSPP({ onNavigate, onLogout }) {
   const { santriId } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { periode, loading: periodeLoading, error: periodeError, muatUlang: muatUlangPeriode } =
+    usePeriodeAkademik();
   const [sekarang] = useState(() => new Date());
-  const tahunSekarang = sekarang.getFullYear();
-  const bulanSekarang = sekarang.getMonth() + 1;
-  const namaBulanSekarang = bulanIndonesia[sekarang.getMonth()];
-  const [pembayaran, setPembayaran] = useState({});
+  const tahunAjaranAktif = periode?.tahunAjaran || "";
+  const tahunAjaran = searchParams.get("tahunAjaran") || tahunAjaranAktif;
+  const tahunAjaranTersedia = useMemo(
+    () => [...new Set([tahunAjaranAktif, ...(periode?.arsipTahunAjaran || [])].filter(Boolean))]
+      .sort((a, b) => b.localeCompare(a)),
+    [periode?.arsipTahunAjaran, tahunAjaranAktif],
+  );
+  const tahunArsip =
+    tahunAjaran !== tahunAjaranAktif ||
+    periode?.arsipTahunAjaran.includes(tahunAjaran);
+  const bulanDariUrl = Number(searchParams.get("bulan"));
+  const bulanDefault =
+    Number.isInteger(bulanDariUrl) && bulanDariUrl >= 1 && bulanDariUrl <= 12
+      ? bulanDariUrl
+      : sekarang.getMonth() + 1;
+  const semesterDariUrl = searchParams.get("semester");
+  const semester =
+    semesterDariUrl === "Ganjil" || semesterDariUrl === "Genap"
+      ? semesterDariUrl
+      : periode?.semester || (bulanDefault <= 6 ? "Genap" : "Ganjil");
+  const labelSemester =
+    semester === "Ganjil" ? "Ganjil (Juli - Desember)" : "Genap (Januari - Juni)";
+  const [dataSantri, setDataSantri] = useState([]);
+  const [dataLoading, setDataLoading] = useState(true);
+  const [dataError, setDataError] = useState("");
+  const [ulangData, setUlangData] = useState(0);
+  const [menyimpan, setMenyimpan] = useState(false);
+  const [aksiError, setAksiError] = useState("");
   const [kataKunci, setKataKunci] = useState("");
   const [filterStatus, setFilterStatus] = useState("Semua Status");
   const [filterCabang, setFilterCabang] = useState(SEMUA_CABANG);
   const [konfirmasiStatus, setKonfirmasiStatus] = useState(null);
   const {
     dataCabang,
+    dataSantri: semuaSantri,
     indeksCabangSantri,
     loading: cabangLoading,
     error: cabangError,
   } = useCabangSantri();
+  const {
+    kelasTersedia,
+    opsiFilterKelas,
+    filterKelas,
+    setFilterKelas,
+    loading: kelasLoading,
+    error: kelasError,
+    muatUlang: muatUlangKelas,
+  } = useKelasCabang(filterCabang);
+  const santriById = useMemo(
+    () => new Map(semuaSantri.map((santri) => [String(santri.id), santri])),
+    [semuaSantri],
+  );
 
-  const santriDetail = dataSantriSPP.find((santri) => santri.id === santriId);
+  useEffect(() => {
+    if (!tahunAjaran || !tahunAjaranTersedia.includes(tahunAjaran)) return undefined;
+    const controller = new AbortController();
+    getPembayaranSpp(tahunAjaran, controller.signal)
+      .then((data) => {
+        if (!Array.isArray(data)) throw new Error("Respons pembayaran SPP tidak valid.");
+        setDataSantri(data);
+        setDataError("");
+      })
+      .catch((error) => {
+        if (error.name !== "AbortError") {
+          setDataError(error.message || "Data pembayaran SPP gagal dimuat.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setDataLoading(false);
+      });
+    return () => controller.abort();
+  }, [tahunAjaran, tahunAjaranTersedia, ulangData]);
+
+  const santriDetail = dataSantri.find((santri) => santri.id === santriId);
   const detailPembayaran = santriDetail
-    ? buatStatusPembayaran(santriDetail, pembayaran, tahunSekarang, bulanSekarang)
+    ? buatStatusPembayaran(santriDetail, tahunAjaran, sekarang)
     : [];
-  const dataTampil = dataSantriSPP
+  const pembayaranSemester = detailPembayaran.filter((item) =>
+    semester === "Ganjil" ? item.bulan >= 7 : item.bulan <= 6
+  );
+  const dataTampil = dataSantri
     .map((santri) => {
-      const riwayat = buatStatusPembayaran(
-        santri,
-        pembayaran,
-        tahunSekarang,
-        bulanSekarang
+      const riwayat = buatStatusPembayaran(santri, tahunAjaran, sekarang);
+      const pembayaranSemester = riwayat.filter((item) =>
+        semester === "Ganjil" ? item.bulan >= 7 : item.bulan <= 6
       );
-      const statusBulanIni = riwayat[bulanSekarang - 1].status;
-      const jumlahTunggakan = riwayat.filter(
+      const statusSemester = pembayaranSemester.every(
+        (item) => item.status === "Lunas"
+      )
+        ? "Lunas"
+        : "Belum Lunas";
+      const jumlahTunggakan = pembayaranSemester.filter(
         (item) => item.status === "Menunggak" || item.status === "Belum Lunas"
       ).length;
 
       return {
         ...santri,
-        statusBulanIni,
+        statusSemester,
+        nominalSemester: pembayaranSemester.length * nominalSPP,
         tunggakan: jumlahTunggakan * nominalSPP,
       };
     })
@@ -114,50 +184,112 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
         .includes(kataKunci.trim().toLowerCase());
       const cocokStatus =
         filterStatus === "Semua Status" ||
-        (filterStatus === "Lunas" && santri.statusBulanIni === "Lunas") ||
+        (filterStatus === "Lunas" && santri.statusSemester === "Lunas") ||
         (filterStatus === "Belum Lunas" &&
-          santri.statusBulanIni !== "Lunas");
+          santri.statusSemester !== "Lunas");
       const cocokCabang = cocokCabangSantri(
         santri,
         filterCabang,
         indeksCabangSantri
       );
+      const cocokKelas = cocokKelasSantri(
+        santriById.get(String(santri.id)),
+        filterKelas,
+        kelasTersedia,
+      );
 
-      return cocokKataKunci && cocokStatus && cocokCabang;
+      return cocokKataKunci && cocokStatus && cocokCabang && cocokKelas;
     });
 
-  const ubahStatusPembayaran = (idSantri, bulan, statusSaatIni) => {
-    setPembayaran((data) => ({
-      ...data,
-      [idSantri]: {
-        ...data[idSantri],
-        [bulan]: statusSaatIni !== "Lunas",
-      },
-    }));
-    setKonfirmasiStatus(null);
+  const pilihPeriode = (key, value) => {
+    const params = new URLSearchParams(searchParams);
+    params.set(key, value);
+    if (key === "tahunAjaran" || key === "semester") {
+      params.delete("bulan");
+    }
+    if (key === "tahunAjaran") {
+      setDataLoading(true);
+      setDataError("");
+    }
+    setSearchParams(params, { replace: true });
   };
 
   const mintaKonfirmasiStatus = (santri, bulan, status) => {
-    setKonfirmasiStatus({ santri, bulan, status });
+    setKonfirmasiStatus({ santri, bulan, status, tahunAjaran });
   };
 
-  const konfirmasiPerubahanStatus = () => {
+  const konfirmasiPerubahanStatus = async () => {
     if (!konfirmasiStatus) return;
-
-    ubahStatusPembayaran(
-      konfirmasiStatus.santri.id,
-      konfirmasiStatus.bulan,
-      konfirmasiStatus.status
-    );
+    setMenyimpan(true);
+    setAksiError("");
+    try {
+      const lunas = konfirmasiStatus.status !== "Lunas";
+      await updatePembayaranSpp({
+        santriId: konfirmasiStatus.santri.id,
+        tahunAjaran: konfirmasiStatus.tahunAjaran,
+        bulan: konfirmasiStatus.bulan,
+        lunas,
+      });
+      setDataLoading(true);
+      setUlangData((jumlah) => jumlah + 1);
+      setKonfirmasiStatus(null);
+    } catch (error) {
+      setAksiError(error.message || "Status pembayaran gagal diperbarui.");
+    } finally {
+      setMenyimpan(false);
+    }
   };
 
   const bukaDetail = (id) =>
-    navigate(`/admin/pembayaran-spp/${encodeURIComponent(id)}`);
+    navigate(`/admin/pembayaran-spp/${encodeURIComponent(id)}?${new URLSearchParams({
+      tahunAjaran,
+      semester,
+    })}`);
 
   return (
     <LayoutAdmin onNavigate={onNavigate} onLogout={onLogout}>
       <Stack spacing={3} sx={{ width: "100%", maxWidth: 1280, mx: "auto", pb: 4 }}>
-        {santriId && !santriDetail ? (
+        {periodeLoading ? (
+          <Alert severity="info" role="status">Memuat periode akademik...</Alert>
+        ) : periodeError ? (
+          <Alert
+            severity="error"
+            action={<Button color="inherit" onClick={muatUlangPeriode}>Coba lagi</Button>}
+          >
+            Periode akademik gagal dimuat: {periodeError}
+          </Alert>
+        ) : !tahunAjaranTersedia.includes(tahunAjaran) ? (
+          <Alert
+            severity="error"
+            action={
+              <Button color="inherit" onClick={() => pilihPeriode("tahunAjaran", tahunAjaranAktif)}>
+                Buka periode aktif
+              </Button>
+            }
+          >
+            Tahun ajaran yang dipilih tidak tersedia pada arsip.
+          </Alert>
+        ) : dataLoading ? (
+          <Alert severity="info" role="status">Memuat arsip pembayaran SPP...</Alert>
+        ) : dataError ? (
+          <Alert
+            severity="error"
+            action={
+              <Button
+                color="inherit"
+                onClick={() => {
+                  setDataLoading(true);
+                  setDataError("");
+                  setUlangData((jumlah) => jumlah + 1);
+                }}
+              >
+                Coba lagi
+              </Button>
+            }
+          >
+            Data pembayaran SPP gagal dimuat: {dataError}
+          </Alert>
+        ) : santriId && !santriDetail ? (
           <Alert
             severity="error"
             action={
@@ -173,13 +305,20 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
             <Stack
               direction={{ xs: "column", sm: "row" }}
               spacing={2}
-              alignItems={{ sm: "center" }}
-              justifyContent="space-between"
+              sx={{
+                alignItems: { sm: "center" },
+                justifyContent: "space-between",
+              }}
             >
               <Box>
                 <Button
                   startIcon={<ArrowBack />}
-                  onClick={() => navigate("/admin/pembayaran-spp")}
+                  onClick={() =>
+                    navigate(`/admin/pembayaran-spp?${new URLSearchParams({
+                      tahunAjaran,
+                      semester,
+                    })}`)
+                  }
                   sx={{ mb: 1, px: 0, color: "primary.main" }}
                 >
                   Kembali ke Pembayaran SPP
@@ -188,17 +327,23 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                   Riwayat SPP Santri
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {santriDetail.id} · {santriDetail.nama} · Tahun {tahunSekarang}
+                  {santriDetail.id} · {santriDetail.nama} · T.A. {tahunAjaran}
                 </Typography>
               </Box>
               <Chip
                 icon={<CalendarMonthOutlined />}
-                label={`${namaBulanSekarang} ${tahunSekarang}`}
+                label={tahunAjaran}
                 color="primary"
                 variant="outlined"
               />
             </Stack>
 
+            {tahunArsip && (
+              <Alert severity="info">
+                Tahun ajaran {tahunAjaran} adalah arsip. Riwayat pembayaran hanya dapat dilihat.
+              </Alert>
+            )}
+            {aksiError && <Alert severity="error">{aksiError}</Alert>}
             <Paper
               elevation={0}
               sx={{ p: { xs: 2, sm: 3 }, border: "1px solid", borderColor: "divider" }}
@@ -206,7 +351,7 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
               <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
                 <InfoOutlined color="primary" fontSize="small" />
                 <Typography variant="body2" color="text.secondary">
-                  Status pembayaran untuk seluruh bulan pada tahun {tahunSekarang}.
+                  Status pembayaran bulanan untuk Semester {labelSemester}, T.A. {tahunAjaran}.
                 </Typography>
               </Stack>
               <TableContainer>
@@ -220,7 +365,7 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {detailPembayaran.map((item) => (
+                    {pembayaranSemester.map((item) => (
                       <TableRow key={item.bulan}>
                         <TableCell sx={{ fontWeight: 600 }}>
                           {item.namaBulan} {item.tahun}
@@ -245,7 +390,7 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                                     : `Tandai ${item.namaBulan} lunas`
                                 }
                                 size="small"
-                                disabled={item.status === "Belum Jatuh Tempo"}
+                                disabled={tahunArsip || item.status === "Belum Jatuh Tempo" || menyimpan}
                                 onClick={() =>
                                   mintaKonfirmasiStatus(
                                     santriDetail,
@@ -276,19 +421,22 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
             <Stack
               direction={{ xs: "column", sm: "row" }}
               spacing={2}
-              alignItems={{ sm: "center" }}
-              justifyContent="space-between"
+              sx={{
+                alignItems: { sm: "center" },
+                justifyContent: "space-between",
+              }}
             >
               <Box>
                 <Typography variant="h5" sx={{ fontWeight: 800, color: "text.primary" }}>
                   Pembayaran SPP
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Kelola pembayaran SPP santri untuk {namaBulanSekarang} {tahunSekarang}.
+                  Kelola pembayaran SPP untuk Semester {labelSemester}, T.A. {tahunAjaran}.
                 </Typography>
               </Box>
             </Stack>
 
+            {aksiError && <Alert severity="error">{aksiError}</Alert>}
             <Paper
               elevation={0}
               sx={{ overflow: "hidden", border: "1px solid", borderColor: "divider" }}
@@ -298,60 +446,161 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                   Filter cabang tidak tersedia: {cabangError}
                 </Alert>
               )}
-              <Stack
-                direction={{ xs: "column", lg: "row" }}
-                spacing={2}
-                sx={{ p: { xs: 2, sm: 2.5 } }}
-              >
-                <TextField
-                  size="small"
-                  value={kataKunci}
-                  onChange={(event) => setKataKunci(event.target.value)}
-                  placeholder="Cari berdasarkan nama atau NIS..."
-                  aria-label="Cari berdasarkan nama atau NIS"
-                  sx={{ flex: 1, minWidth: { xs: "100%", lg: 260 } }}
-                  InputProps={{
-                    startAdornment: (
-                      <InputAdornment position="start">
-                        <Search fontSize="small" color="action" />
-                      </InputAdornment>
-                    ),
+              {kelasError && (
+                <Alert
+                  severity="error"
+                  sx={{ m: 2 }}
+                  action={
+                    <Button color="inherit" size="small" onClick={muatUlangKelas}>
+                      Coba lagi
+                    </Button>
+                  }
+                >
+                  Daftar kelas gagal dimuat: {kelasError}
+                </Alert>
+              )}
+              {tahunArsip && (
+                <Alert severity="info" sx={{ mx: 2, mt: 2 }}>
+                  Arsip tahun ajaran {tahunAjaran}, status pembayaran hanya dapat dilihat.
+                </Alert>
+              )}
+              <Stack spacing={2} sx={{ p: { xs: 2, sm: 2.5 } }}>
+                <Stack spacing={1}>
+                  <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 700 }}>
+                    Cabang
+                  </Typography>
+                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+                    {[
+                      { id: SEMUA_CABANG, label: "Semua Cabang" },
+                      ...(semuaSantri.some((santri) => !santri.cabangId)
+                        ? [{ id: CABANG_BELUM_DITENTUKAN, label: "Belum ditentukan" }]
+                        : []),
+                      ...dataCabang.map((cabang) => ({
+                        id: String(cabang.id),
+                        label: cabang.nama,
+                      })),
+                    ].map((cabang) => {
+                      const active = filterCabang === cabang.id;
+                      return (
+                        <Chip
+                          key={cabang.id}
+                          label={cabang.label}
+                          onClick={() => {
+                            setFilterCabang(cabang.id);
+                            setFilterKelas("Semua");
+                          }}
+                          clickable
+                          disabled={cabangLoading || Boolean(cabangError)}
+                          aria-pressed={active}
+                          sx={{
+                            minHeight: 44,
+                            fontWeight: 700,
+                            backgroundColor: active ? "primary.main" : "action.hover",
+                            color: active ? "primary.contrastText" : "text.primary",
+                            "&:hover": {
+                              backgroundColor: active ? "primary.dark" : "action.selected",
+                            },
+                          }}
+                        />
+                      );
+                    })}
+                  </Box>
+                </Stack>
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: {
+                      xs: "minmax(0, 1fr)",
+                      md: "repeat(2, minmax(0, 1fr))",
+                      lg: "repeat(5, minmax(0, 1fr))",
+                    },
+                    gap: 2,
                   }}
-                />
-                <TextField
-                  select
-                  size="small"
-                  value={filterStatus}
-                  onChange={(event) => setFilterStatus(event.target.value)}
-                  sx={{ minWidth: { xs: "100%", lg: 190 } }}
-                  label="Status pembayaran"
                 >
-                  {["Semua Status", "Lunas", "Belum Lunas"].map((status) => (
-                    <MenuItem key={status} value={status}>
-                      {status}
-                    </MenuItem>
-                  ))}
-                </TextField>
-                <TextField
-                  select
-                  size="small"
-                  label="Cabang"
-                  value={filterCabang}
-                  onChange={(event) => setFilterCabang(event.target.value)}
-                  disabled={cabangLoading || Boolean(cabangError)}
-                  helperText={cabangLoading ? "Memuat daftar cabang..." : ""}
-                  sx={{ minWidth: { xs: "100%", lg: 190 } }}
-                >
-                  <MenuItem value={SEMUA_CABANG}>Semua Cabang</MenuItem>
-                  <MenuItem value={CABANG_BELUM_DITENTUKAN}>
-                    Belum ditentukan
-                  </MenuItem>
-                  {dataCabang.map((cabang) => (
-                    <MenuItem key={cabang.id} value={String(cabang.id)}>
-                      {cabang.nama}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                  <TextField
+                    select
+                    size="small"
+                    label="Tahun Ajaran"
+                    value={tahunAjaran}
+                    onChange={(event) => pilihPeriode("tahunAjaran", event.target.value)}
+                    sx={{ width: "100%", minWidth: 0 }}
+                  >
+                    {tahunAjaranTersedia.map((tahun) => (
+                      <MenuItem key={tahun} value={tahun}>
+                        {tahun}{tahunArsip && tahun === tahunAjaran ? " (Arsip dipilih)" : tahun === tahunAjaranAktif && !periode.arsipTahunAjaran.includes(tahun) ? " (Aktif)" : " (Arsip)"}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <TextField
+                    select
+                    size="small"
+                    label="Semester"
+                    value={semester}
+                    onChange={(event) => pilihPeriode("semester", event.target.value)}
+                    sx={{ width: "100%", minWidth: 0 }}
+                  >
+                    <MenuItem value="Ganjil">Ganjil (Juli - Desember)</MenuItem>
+                    <MenuItem value="Genap">Genap (Januari - Juni)</MenuItem>
+                  </TextField>
+                  <TextField
+                    size="small"
+                    value={kataKunci}
+                    onChange={(event) => setKataKunci(event.target.value)}
+                    placeholder="Cari berdasarkan nama atau NIS..."
+                    aria-label="Cari berdasarkan nama atau NIS"
+                    sx={{ width: "100%", minWidth: 0 }}
+                    slotProps={{
+                      input: {
+                        startAdornment: (
+                          <InputAdornment position="start">
+                            <Search fontSize="small" color="action" />
+                          </InputAdornment>
+                        ),
+                      },
+                    }}
+                  />
+                  <TextField
+                    select
+                    size="small"
+                    value={filterStatus}
+                    onChange={(event) => setFilterStatus(event.target.value)}
+                    sx={{ width: "100%", minWidth: 0 }}
+                    label="Status pembayaran"
+                  >
+                    {["Semua Status", "Lunas", "Belum Lunas"].map((status) => (
+                      <MenuItem key={status} value={status}>
+                        {status}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <TextField
+                    select
+                    size="small"
+                    label="Kelas"
+                    value={filterKelas}
+                    onChange={(event) => setFilterKelas(event.target.value)}
+                    disabled={
+                      kelasLoading ||
+                      cabangLoading ||
+                      Boolean(kelasError) ||
+                      Boolean(cabangError)
+                    }
+                    helperText={
+                      kelasLoading || cabangLoading ? "Memuat daftar kelas dan santri..." : ""
+                    }
+                    sx={{ width: "100%", minWidth: 0 }}
+                  >
+                    <MenuItem value="Semua">Semua Kelas</MenuItem>
+                    {opsiFilterKelas.map((opsi) => (
+                      <MenuItem key={opsi.value} value={opsi.value}>
+                        {opsi.label}
+                      </MenuItem>
+                    ))}
+                    {!opsiFilterKelas.length && !kelasLoading && (
+                      <MenuItem disabled>Belum ada kelas di cabang ini</MenuItem>
+                    )}
+                  </TextField>
+                </Box>
               </Stack>
 
               <TableContainer>
@@ -361,9 +610,9 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                       <TableCell align="center" sx={{ width: 64 }}>NO</TableCell>
                       <TableCell>NIS</TableCell>
                       <TableCell>NAMA SANTRI</TableCell>
-                      <TableCell>BULAN</TableCell>
-                      <TableCell align="right">NOMINAL</TableCell>
-                      <TableCell align="right">TUNGGAKAN</TableCell>
+                      <TableCell>SEMESTER</TableCell>
+                      <TableCell align="right">NOMINAL SEMESTER</TableCell>
+                      <TableCell align="right">TUNGGAKAN SEMESTER</TableCell>
                       <TableCell align="center">STATUS</TableCell>
                       <TableCell align="center">AKSI</TableCell>
                     </TableRow>
@@ -379,8 +628,8 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                             {santri.id}
                           </TableCell>
                           <TableCell sx={{ fontWeight: 600 }}>{santri.nama}</TableCell>
-                          <TableCell>{namaBulanSekarang} {tahunSekarang}</TableCell>
-                          <TableCell align="right">{formatRupiah(nominalSPP)}</TableCell>
+                          <TableCell>{labelSemester}</TableCell>
+                          <TableCell align="right">{formatRupiah(santri.nominalSemester)}</TableCell>
                           <TableCell align="right">
                             <Typography
                               component="span"
@@ -394,47 +643,16 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                             </Typography>
                           </TableCell>
                           <TableCell align="center">
-                            <StatusPembayaran status={santri.statusBulanIni} />
+                            <StatusPembayaran status={santri.statusSemester} />
                           </TableCell>
                           <TableCell align="center">
-                            <Stack direction="row" spacing={0.5} justifyContent="center">
-                              <Button
-                                size="small"
-                                variant="outlined"
-                                onClick={() => bukaDetail(santri.id)}
-                              >
-                                Detail
-                              </Button>
-                              <Tooltip
-                                title={
-                                  santri.statusBulanIni === "Lunas"
-                                    ? "Batalkan status lunas bulan ini"
-                                    : "Tandai pembayaran bulan ini lunas"
-                                }
-                              >
-                                <IconButton
-                                  aria-label={
-                                    santri.statusBulanIni === "Lunas"
-                                      ? `Batalkan pembayaran ${santri.nama}`
-                                      : `Edit pembayaran ${santri.nama}`
-                                  }
-                                  size="small"
-                                  onClick={() =>
-                                    mintaKonfirmasiStatus(
-                                      santri,
-                                      bulanSekarang,
-                                      santri.statusBulanIni
-                                    )
-                                  }
-                                  sx={{
-                                    color: "primary.main",
-                                    backgroundColor: "action.hover",
-                                  }}
-                                >
-                                  <EditOutlined fontSize="small" />
-                                </IconButton>
-                              </Tooltip>
-                            </Stack>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              onClick={() => bukaDetail(santri.id)}
+                            >
+                              Detail
+                            </Button>
                           </TableCell>
                         </TableRow>
                       ))
@@ -442,7 +660,7 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                       <TableRow>
                         <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
                           <Typography color="text.secondary">
-                            Tidak ada data pembayaran yang sesuai.
+                            Tidak ada data pembayaran yang sesuai dengan semester dan filter.
                           </Typography>
                         </TableCell>
                       </TableRow>
@@ -466,16 +684,17 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
         <DialogContent>
           <Typography id="konfirmasi-status-description" color="text.secondary">
             {konfirmasiStatus?.status === "Lunas"
-              ? `Batalkan status lunas SPP ${bulanIndonesia[(konfirmasiStatus?.bulan ?? 1) - 1]} ${tahunSekarang} untuk ${konfirmasiStatus?.santri.nama}?`
-              : `Tandai SPP ${bulanIndonesia[(konfirmasiStatus?.bulan ?? 1) - 1]} ${tahunSekarang} untuk ${konfirmasiStatus?.santri.nama} sebagai lunas?`}
+              ? `Batalkan status lunas SPP ${bulanIndonesia[(konfirmasiStatus?.bulan ?? 1) - 1]} untuk ${konfirmasiStatus?.santri.nama} pada tahun ajaran ${konfirmasiStatus?.tahunAjaran}?`
+              : `Tandai SPP ${bulanIndonesia[(konfirmasiStatus?.bulan ?? 1) - 1]} untuk ${konfirmasiStatus?.santri.nama} pada tahun ajaran ${konfirmasiStatus?.tahunAjaran} sebagai lunas?`}
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button onClick={() => setKonfirmasiStatus(null)}>Batal</Button>
+          <Button onClick={() => setKonfirmasiStatus(null)} disabled={menyimpan}>Batal</Button>
           <Button
             variant="contained"
             color={konfirmasiStatus?.status === "Lunas" ? "error" : "primary"}
             onClick={konfirmasiPerubahanStatus}
+            disabled={menyimpan}
           >
             Ya, ubah status
           </Button>

@@ -41,7 +41,9 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import LayoutPengajar from "../../components/pengajar/LayoutPengajar";
 import { createProgres, deleteProgres, updateProgres } from "../../api/progres";
 import { getSantri } from "../../api/santri";
+import { isSantriWaitingList } from "../../utils/santriStatus";
 import { useProgresBelajar } from "../../context/ProgresBelajarContext";
+import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 import { usePengajar } from "../../context/PengajarContext";
 import {
   dapatkanPeriodeAkademik,
@@ -243,6 +245,12 @@ export default function DetailProgresBelajar({
     error: progresError,
     muatUlang: muatUlangProgres,
   } = useProgresBelajar();
+  const {
+    periode: periodeAktif,
+    loading: periodeLoading,
+    error: periodeError,
+    muatUlang: muatUlangPeriode,
+  } = usePeriodeAkademik();
   const { dataPengajar } = usePengajar();
   const [dataSantri, setDataSantri] = useState([]);
   const [santriLoading, setSantriLoading] = useState(true);
@@ -279,11 +287,25 @@ export default function DetailProgresBelajar({
     ? pengajarAktif?.nama || pengguna.nama
     : "";
   const daftarPath = pengguna?.role === "admin" ? "/admin/progres-belajar" : "/pengajar/progres-belajar";
-  const periodeSekarang = dapatkanPeriodeAkademik();
+  const periodeSekarang = periodeAktif;
   const tahunAjaranTerpilih =
-    searchParams.get("tahunAjaran") || periodeSekarang.tahunAjaran;
+    searchParams.get("tahunAjaran") || periodeSekarang?.tahunAjaran || "";
   const semesterTerpilih =
-    searchParams.get("semester") || periodeSekarang.semester;
+    searchParams.get("semester") || periodeSekarang?.semester || "";
+  const periodeDiarsipkan =
+    periodeAktif?.arsipTahunAjaran.includes(tahunAjaranTerpilih) ||
+    periodeAktif?.arsipPeriode?.some(
+      (item) =>
+        item.tahunAjaran === tahunAjaranTerpilih &&
+        item.semester === semesterTerpilih
+    );
+  const periodeBisaDiubah =
+    Boolean(periodeAktif) &&
+    !periodeLoading &&
+    !periodeError &&
+    !periodeDiarsipkan &&
+    tahunAjaranTerpilih === periodeAktif.tahunAjaran &&
+    semesterTerpilih === periodeAktif.semester;
   const [jenisTerpilih, setJenisTerpilih] = useState(null);
   const [dataEdit, setDataEdit] = useState(null);
   const [isTambah, setIsTambah] = useState(false);
@@ -301,7 +323,7 @@ export default function DetailProgresBelajar({
   const progresTampil = daftarProgres.filter((item) => item.jenis === jenisTerpilih);
 
   const bukaTambah = () => {
-    if (!jenisTerpilih) return;
+    if (!jenisTerpilih || !periodeBisaDiubah) return;
     setIsTambah(true);
     setDataEdit({
       ...buatFormKosong(jenisTerpilih),
@@ -313,6 +335,7 @@ export default function DetailProgresBelajar({
   };
 
   const bukaEdit = (item) => {
+    if (!periodeBisaDiubah) return;
     setIsTambah(false);
     const periodeAkademik = dapatkanPeriodeAkademik(item.tanggal);
     setDataEdit({
@@ -325,6 +348,7 @@ export default function DetailProgresBelajar({
 
   const simpanForm = async (e) => {
     e.preventDefault();
+    if (!periodeBisaDiubah) return;
     if (!isLembarTilawah(dataEdit.jenis) && !(dataEdit.catatan || "").trim()) return;
     const dataSimpan = {
       ...dataEdit,
@@ -376,6 +400,7 @@ export default function DetailProgresBelajar({
   };
 
   const hapusProgres = async (id) => {
+    if (!periodeBisaDiubah) return;
     if (!window.confirm("Hapus catatan progres ini?")) return;
     setAksiError("");
     try {
@@ -426,11 +451,15 @@ export default function DetailProgresBelajar({
     );
   }
 
-  if (!santri) {
+  if (!santri || isSantriWaitingList(santri)) {
     return (
       <Layout onNavigate={onNavigate} onLogout={onLogout}>
         <Stack spacing={2} sx={{ p: 3 }}>
-          <Alert severity="error">Santri dengan ID {santriId} tidak ditemukan.</Alert>
+          <Alert severity={santri ? "info" : "error"}>
+            {santri
+              ? "Detail progres belum tersedia untuk santri berstatus Waiting list."
+              : `Santri dengan ID ${santriId} tidak ditemukan.`}
+          </Alert>
           <Button startIcon={<ArrowBack />} onClick={() => navigate(-1)}>
             Kembali
           </Button>
@@ -454,7 +483,23 @@ export default function DetailProgresBelajar({
             Daftar progres belajar gagal dimuat: {progresError}
           </Alert>
         )}
+        {periodeLoading && (
+          <Alert severity="info" role="status">Memuat periode akademik...</Alert>
+        )}
+        {periodeError && (
+          <Alert
+            severity="error"
+            action={<Button color="inherit" onClick={muatUlangPeriode}>Coba lagi</Button>}
+          >
+            Periode akademik gagal dimuat: {periodeError}. Perubahan data dinonaktifkan.
+          </Alert>
+        )}
         {aksiError && <Alert severity="error">{aksiError}</Alert>}
+        {!periodeLoading && !periodeError && !periodeBisaDiubah && (
+          <Alert severity="info">
+            Periode {tahunAjaranTerpilih || "tidak diketahui"}, Semester {semesterTerpilih || "tidak diketahui"} adalah arsip baca-saja.
+          </Alert>
+        )}
         {/* Top Back Navigation */}
         <Box>
           <Button
@@ -623,7 +668,7 @@ export default function DetailProgresBelajar({
                 {tahunAjaranTerpilih} · Semester {semesterTerpilih}.
               </Typography>
             </Box>
-            <Button variant="contained" startIcon={<Add />} onClick={bukaTambah} sx={{ backgroundColor: "#2E6F40", "&:hover": { backgroundColor: "#245A33" } }}>
+            <Button variant="contained" startIcon={<Add />} onClick={bukaTambah} disabled={!periodeBisaDiubah} sx={{ backgroundColor: "#2E6F40", "&:hover": { backgroundColor: "#245A33" } }}>
               Tambah Data
             </Button>
           </Box>
@@ -784,6 +829,7 @@ export default function DetailProgresBelajar({
                           <IconButton
                             size="small"
                             onClick={() => bukaEdit(item)}
+                            disabled={!periodeBisaDiubah}
                             sx={{ color: "#2563EB", backgroundColor: "#EFF6FF" }}
                           >
                             <EditOutlined fontSize="small" />
@@ -793,6 +839,7 @@ export default function DetailProgresBelajar({
                           <IconButton
                             size="small"
                             onClick={() => hapusProgres(item.id)}
+                            disabled={!periodeBisaDiubah}
                             sx={{ color: "#DC2626", backgroundColor: "#FEF2F2" }}
                           >
                             <Delete fontSize="small" />

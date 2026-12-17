@@ -15,14 +15,6 @@ export const bulanIndonesia = [
   "Desember",
 ];
 
-export const dataSantriSPP = [
-  { id: "RSQ001", nama: "Jauza Askana", bulanBelumDibayar: [4, 8] },
-  { id: "RSQ002", nama: "Dinda Azzahra", bulanBelumDibayar: [2, 5, 10] },
-  { id: "RSQ004", nama: "Dede Ridho", bulanBelumDibayar: [6] },
-  { id: "RSQ005", nama: "Kalila Haura", bulanBelumDibayar: [1, 10] },
-  { id: "RSQ006", nama: "Fauzan", bulanBelumDibayar: [3, 9] },
-];
-
 export const formatRupiah = (nilai) =>
   new Intl.NumberFormat("id-ID", {
     style: "currency",
@@ -30,29 +22,23 @@ export const formatRupiah = (nilai) =>
     maximumFractionDigits: 0,
   }).format(nilai);
 
-export function buatStatusPembayaran(
-  santri,
-  pembayaran,
-  tahun,
-  bulanSekarang
-) {
-  return bulanIndonesia.map((namaBulan, index) => {
-    const bulan = index + 1;
-    const sudahDibayar =
-      pembayaran[santri.id]?.[bulan] ??
-      (bulan <= bulanSekarang && !santri.bulanBelumDibayar.includes(bulan));
+export function buatStatusPembayaran(santri, tahunAjaran, sekarang = new Date()) {
+  const tahunMulai = Number(tahunAjaran.split("/")[0]);
+  return Array.from({ length: 12 }, (_, index) => {
+    const bulan = ((index + 6) % 12) + 1;
+    const tahun = tahunMulai + (index >= 6 ? 1 : 0);
+    const lewatJatuhTempo =
+      tahun < sekarang.getFullYear() ||
+      (tahun === sekarang.getFullYear() && bulan <= sekarang.getMonth() + 1);
+    const sudahDibayar = santri.bulanLunas?.includes(bulan) ?? false;
+    const status = sudahDibayar
+      ? "Lunas"
+      : !lewatJatuhTempo
+        ? "Belum Jatuh Tempo"
+        : tahun === sekarang.getFullYear() && bulan === sekarang.getMonth() + 1
+          ? "Belum Lunas"
+          : "Menunggak";
 
-    let status;
-    if (bulan > bulanSekarang) {
-      status = "Belum Jatuh Tempo";
-    } else if (sudahDibayar) {
-      status = "Lunas";
-    } else if (bulan === bulanSekarang) {
-      status = "Belum Lunas";
-    } else {
-      status = "Menunggak";
-    }
-
-    return { bulan, namaBulan, tahun, status };
+    return { bulan, namaBulan: bulanIndonesia[bulan - 1], tahun, status };
   });
 }
