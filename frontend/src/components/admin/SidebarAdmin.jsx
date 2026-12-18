@@ -11,6 +11,7 @@ import {
   BusinessOutlined,
   EditOutlined,
   SettingsOutlined,
+  HowToRegOutlined,
 } from "@mui/icons-material";
 import {
   Box,
@@ -34,6 +35,7 @@ const menuAdmin = [
   { label: "Kelola Cabang", to: "/admin/kelola-cabang", icon: BusinessOutlined },
   { label: "Data Pengajar", to: "/admin/data-pengajar", icon: SchoolOutlined },
   { label: "Daftar Kelas", to: "/admin/daftar-kelas", icon: ClassOutlined },
+  { label: "Absensi Santri", to: "/admin/absensi", icon: HowToRegOutlined },
   { label: "Input Nilai", to: "/admin/input-nilai", icon: EditOutlined },
   { label: "Progres Belajar", to: "/admin/progres-belajar", icon: AssessmentOutlined },
   { label: "Pembayaran SPP", to: "/admin/pembayaran-spp", icon: CreditCardOutlined },
