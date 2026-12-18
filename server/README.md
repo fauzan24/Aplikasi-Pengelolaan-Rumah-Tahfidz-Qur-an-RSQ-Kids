@@ -20,4 +20,6 @@ Academic-period settings use `GET` and `PUT /api/periode-akademik`. Administrato
 
 Raport scores are read directly from `nilai_santri`; missing development notes are generated from each score grade, while saved notes remain customizable. Notes are stored separately. Run `migrations/008_raport_catatan.sql` on existing databases after the academic-period migrations. It creates the report-note table and copies existing notes from `raport_detail`.
 
+Attendance uses `GET /api/absensi?tahunAjaran=YYYY/YYYY&semester=Ganjil|Genap` to read active santri records, and `PUT /api/absensi` to save a status for a date. A student can have one status per date, and saving again updates that date. Only the active academic period can be changed. Run `migrations/009_absensi_santri.sql` on existing databases; new databases include the table in `db_tahfidz_rsq.sql`.
+
 The API listens on port `5000` by default. Set `FRONTEND_ORIGIN` to one or more comma-separated origins if the frontend is served from a different origin. In non-production mode, localhost and 127.0.0.1 development origins are also allowed.

@@ -18,6 +18,7 @@ import Login from "./pages/auth/Login";
 
 // ADMIN
 import DashboardAdmin from "./pages/admin/DashboardAdmin";
+import AbsensiSantri from "./pages/admin/AbsensiSantri";
 import DataSantri from "./pages/admin/DataSantri";
 import DataPengajar from "./pages/admin/DataPengajar";
 import DaftarKelas from "./pages/admin/DaftarKelas";
@@ -60,6 +61,7 @@ const ruteMenu = {
     "Kelola Cabang": "/admin/kelola-cabang",
     "Data Pengajar": "/admin/data-pengajar",
     "Daftar Kelas": "/admin/daftar-kelas",
+    "Absensi Santri": "/admin/absensi",
     "Input Nilai": "/admin/input-nilai",
     "Progres Belajar": "/admin/progres-belajar",
     "Pembayaran SPP": "/admin/pembayaran-spp",
@@ -197,6 +199,7 @@ const handleLogout = () => {
           <Route index element={<Navigate to="dashboard" replace />} />
 
           <Route path="dashboard" element={<DashboardAdmin {...pageProps} />} />
+          <Route path="absensi" element={<AbsensiSantri {...pageProps} />} />
           <Route path="data-santri" element={<DataSantri {...pageProps} />} />
           <Route path="kelola-cabang" element={<KelolaCabang {...pageProps} />} />
           <Route path="kelola-cabang/:cabangId" element={<DaftarKelas {...pageProps} />} />

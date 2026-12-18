@@ -15,6 +15,7 @@ const {
 const { validateKelas, validateKelasId } = require('./kelas-validation');
 const { validateNilaiBatch, validateNilaiPeriode } = require('./nilai-validation');
 const { validateProgresBelajar } = require('./progres-validation');
+const { validateAbsensi, validateAbsensiPeriode } = require('./absensi-validation');
 const {
   ASPEK_RAPORT,
   catatanSesuaiGrade,
@@ -488,6 +489,7 @@ async function getRaport() {
 
 const tabelPeriodeAkademik = [
   'nilai_santri',
+  'absensi_santri',
   'progres_tilawah',
   'progres_hafalan_quran',
   'progres_hafalan_doa',
@@ -657,6 +659,75 @@ app.put('/api/periode-akademik', async (req, res) => {
   }
 
   res.json(await getPeriodeAkademik());
+});
+
+app.get('/api/absensi', async (req, res) => {
+  const periode = validateAbsensiPeriode({
+    tahunAjaran: req.query.tahunAjaran,
+    semester: req.query.semester,
+  });
+  const [rows] = await db.execute(
+    `SELECT
+       a.santri_id AS nis,
+       DATE_FORMAT(a.tanggal, '%Y-%m-%d') AS tanggal,
+       a.status
+     FROM absensi_santri a
+     JOIN santri s ON s.id = a.santri_id
+     WHERE a.tahun_ajaran = ? AND a.semester = ? AND s.status = 'Aktif'
+     ORDER BY a.tanggal DESC, s.nama`,
+    [periode.tahunAjaran, periode.semester],
+  );
+  res.json(rows);
+});
+
+app.put('/api/absensi', async (req, res) => {
+  const absensi = validateAbsensi(req.body);
+  await assertPeriodeAktif(absensi);
+  const connection = await db.getConnection();
+  let transactionStarted = false;
+
+  try {
+    await connection.beginTransaction();
+    transactionStarted = true;
+    const [santriRows] = await connection.execute(
+      "SELECT id FROM santri WHERE id = ? AND status = 'Aktif' FOR UPDATE",
+      [absensi.nis],
+    );
+    if (!santriRows.length) {
+      throw httpError(404, 'Data santri aktif tidak ditemukan.');
+    }
+
+    await connection.execute(
+      `INSERT INTO absensi_santri (santri_id, tanggal, tahun_ajaran, semester, status)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         tahun_ajaran = VALUES(tahun_ajaran),
+         semester = VALUES(semester),
+         status = VALUES(status)`,
+      [
+        absensi.nis,
+        absensi.tanggal,
+        absensi.tahunAjaran,
+        absensi.semester,
+        absensi.status,
+      ],
+    );
+    await connection.commit();
+    transactionStarted = false;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error('Failed to roll back attendance update:', rollbackError);
+      }
+    }
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  res.json(absensi);
 });
 
 app.get('/api/pembayaran-spp', async (req, res) => {
