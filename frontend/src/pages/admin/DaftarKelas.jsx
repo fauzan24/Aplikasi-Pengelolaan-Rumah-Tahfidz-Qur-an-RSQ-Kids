@@ -492,12 +492,27 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
               
               <Typography
                 id="daftar-kelas-filter-cabang"
-                variant="body2"
-                sx={{ fontWeight: 700 }}
+                variant="caption"
+                sx={{ fontWeight: 700, color: "text.secondary" }}
               >
-                Pilih Cabang
+                Filter Cabang
               </Typography>
-              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: {
+                    xs: "repeat(2, minmax(0, 1fr))",
+                    sm: "repeat(auto-fit, minmax(150px, 1fr))",
+                  },
+                  gap: 1,
+                  p: 0.75,
+                  borderRadius: "12px",
+                  backgroundColor: "#F4F7F3",
+                  border: "1px solid #E5ECE4",
+                }}
+                role="group"
+                aria-label="Filter cabang"
+              >
                 {[
                   { id: "Semua", label: "Semua Cabang" },
                   ...(dataKelas.some((kelas) => !kelas.cabangId)
@@ -510,25 +525,36 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
                 ].map((item) => {
                   const active = filterCabang === item.id;
                   return (
-                    <Chip
+                    <Button
                       key={item.id}
-                      label={item.label}
                       onClick={() => setFilterCabang(item.id)}
-                      clickable
                       disabled={
                         cabangLoading || Boolean(cabangError) || cabang.length === 0
                       }
                       aria-pressed={active}
                       sx={{
-                        minHeight: 44,
+                        minHeight: 40,
+                        px: 1.5,
+                        borderRadius: "9px",
                         fontWeight: 700,
-                        backgroundColor: active ? "primary.main" : "action.hover",
+                        fontSize: "0.82rem",
+                        textTransform: "none",
+                        justifyContent: "center",
+                        backgroundColor: active ? "primary.main" : "#FFFFFF",
                         color: active ? "primary.contrastText" : "text.primary",
+                        border: "1px solid",
+                        borderColor: active ? "primary.main" : "#E2EAE1",
+                        boxShadow: "none",
                         "&:hover": {
-                          backgroundColor: active ? "primary.dark" : "action.selected",
+                          backgroundColor: active ? "primary.dark" : "#F8FAF8",
+                          borderColor: active ? "primary.dark" : "#C5D8C7",
+                          boxShadow: "none",
+                          transform: "none",
                         },
                       }}
-                    />
+                    >
+                      {item.label}
+                    </Button>
                   );
                 })}
               </Box>

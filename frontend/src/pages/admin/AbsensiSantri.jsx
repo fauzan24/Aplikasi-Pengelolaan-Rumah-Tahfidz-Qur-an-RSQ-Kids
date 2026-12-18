@@ -589,36 +589,80 @@ function AbsensiSantriRoster({ cabang, kelas, santri }) {
           variant="outlined"
           sx={{ p: { xs: 1.5, sm: 2 }, borderRadius: "14px", borderColor: "#DCE6DC" }}
         >
+          <Typography
+            variant="caption"
+            sx={{ fontWeight: 700, color: "text.secondary", display: "block", mb: 0.75 }}
+          >
+            Filter Cabang
+          </Typography>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "repeat(2, minmax(0, 1fr))",
+                sm: "repeat(auto-fit, minmax(150px, 1fr))",
+              },
+              gap: 1,
+              p: 0.75,
+              mb: 1.5,
+              borderRadius: "12px",
+              backgroundColor: "#F4F7F3",
+              border: "1px solid #E5ECE4",
+            }}
+            role="group"
+            aria-label="Filter cabang"
+          >
+            {[
+              { id: "Semua", nama: "Semua cabang" },
+              ...cabang,
+            ].map((item) => {
+              const id = String(item.id);
+              const active = filterCabang === id;
+              return (
+                <Button
+                  key={id}
+                  onClick={() => {
+                    setFilterCabang(id);
+                    setFilterKelas("Semua");
+                  }}
+                  aria-pressed={active}
+                  sx={{
+                    minHeight: 40,
+                    px: 1.5,
+                    borderRadius: "9px",
+                    fontWeight: 700,
+                    fontSize: "0.82rem",
+                    textTransform: "none",
+                    justifyContent: "center",
+                    backgroundColor: active ? "primary.main" : "#FFFFFF",
+                    color: active ? "primary.contrastText" : "text.primary",
+                    border: "1px solid",
+                    borderColor: active ? "primary.main" : "#E2EAE1",
+                    boxShadow: "none",
+                    "&:hover": {
+                      backgroundColor: active ? "primary.dark" : "#F8FAF8",
+                      borderColor: active ? "primary.dark" : "#C5D8C7",
+                      boxShadow: "none",
+                      transform: "none",
+                    },
+                  }}
+                >
+                  {item.nama}
+                </Button>
+              );
+            })}
+          </Box>
           <Box
             sx={{
               display: "grid",
               gridTemplateColumns: {
                 xs: "minmax(0, 1fr)",
                 sm: "repeat(2, minmax(0, 1fr))",
-                lg: "repeat(5, minmax(0, 1fr))",
+                lg: "repeat(4, minmax(0, 1fr))",
               },
               gap: 1.5,
             }}
           >
-            <FormControl fullWidth size="small">
-              <InputLabel id="absensi-cabang-label">Cabang</InputLabel>
-              <Select
-                labelId="absensi-cabang-label"
-                label="Cabang"
-                value={filterCabang}
-                onChange={(event) => {
-                  setFilterCabang(event.target.value);
-                  setFilterKelas("Semua");
-                }}
-              >
-                <MenuItem value="Semua">Semua cabang</MenuItem>
-                {cabang.map((item) => (
-                  <MenuItem key={item.id} value={String(item.id)}>
-                    {item.nama}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
             <FormControl fullWidth size="small" disabled={periodeLoading || !periode}>
               <InputLabel id="absensi-tahun-label">Tahun ajaran</InputLabel>
               <Select

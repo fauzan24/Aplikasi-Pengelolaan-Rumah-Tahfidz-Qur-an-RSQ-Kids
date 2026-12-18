@@ -73,14 +73,26 @@ export default function SidebarWalisantri({ isOpen = false, onClose }) {
               width: 44,
               height: 44,
               borderRadius: "12px",
-              background: "linear-gradient(135deg, #3A8350 0%, #255C34 100%)",
+              backgroundColor: "#FFFFFF",
               display: "grid",
               placeItems: "center",
-              border: "1px solid rgba(255, 255, 255, 0.2)",
-              boxShadow: "0 4px 14px rgba(0,0,0,0.2)",
+              p: 0.35,
+              overflow: "hidden",
+              flexShrink: 0,
             }}
           >
-            <MenuBook sx={{ color: "#FFF", fontSize: 24 }} />
+            <Box
+              component="img"
+              src="/Logo RSQ-Kidz.png"
+              alt="Logo RSQ-Kids"
+              sx={{
+                display: "block",
+                width: "100%",
+                height: "100%",
+                objectFit: "contain",
+                objectPosition: "center",
+              }}
+            />
           </Box>
           <Box>
             <Typography

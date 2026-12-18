@@ -453,17 +453,18 @@ export default function DataSantri({ onNavigate, onLogout }) {
           }}
         >
           {/* Controls Bar */}
-          <Box sx={{ p: { xs: 2, sm: 2.75 }, borderBottom: "1px solid #EEF3ED" }}>
+          <Box sx={{ p: { xs: 2, sm: 2.5 }, borderBottom: "1px solid #EEF3ED" }}>
             <Stack spacing={1.5}>
               <Box
                 sx={{
                   display: "grid",
                   gridTemplateColumns: {
-                    xs: "repeat(2, minmax(0, 1fr))",
-                    md: "minmax(0, 1fr) minmax(200px, 240px) auto",
+                    xs: "minmax(0, 1fr)",
+                    sm: "repeat(2, minmax(0, 1fr))",
+                    md: "minmax(220px, 1.5fr) repeat(2, minmax(150px, 1fr)) auto",
                   },
                   gap: 1.5,
-                  alignItems: "center",
+                  alignItems: "start",
                 }}
               >
                 <TextField
@@ -472,9 +473,10 @@ export default function DataSantri({ onNavigate, onLogout }) {
                   label="Cari santri"
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
-                  placeholder="Cari berdasarkan nama, NIS, atau wali..."
+                  placeholder="Nama, NIS, atau wali..."
                   sx={{
                     minWidth: 0,
+                    gridColumn: { xs: "1 / -1", md: "auto" },
                     "& .MuiInputBase-root": { minHeight: 44 },
                   }}
                   InputProps={{
@@ -505,7 +507,7 @@ export default function DataSantri({ onNavigate, onLogout }) {
                   value={filterKelas}
                   onChange={(event) => setFilterKelas(event.target.value)}
                   disabled={kelasLoading || Boolean(kelasError)}
-                  helperText={kelasLoading ? "Memuat daftar kelas..." : ""}
+                  helperText={kelasLoading ? "Memuat kelas..." : ""}
                   sx={{
                     minWidth: 0,
                     "& .MuiInputBase-root": { minHeight: 44 },
@@ -521,6 +523,23 @@ export default function DataSantri({ onNavigate, onLogout }) {
                     <MenuItem disabled>Belum ada kelas di cabang ini</MenuItem>
                   )}
                 </TextField>
+                <TextField
+                  select
+                  fullWidth
+                  size="small"
+                  label="Status Santri"
+                  value={kategori}
+                  onChange={(event) => setKategori(event.target.value)}
+                  sx={{
+                    minWidth: 0,
+                    "& .MuiInputBase-root": { minHeight: 44 },
+                  }}
+                >
+                  <MenuItem value="Semua">Semua Status</MenuItem>
+                  <MenuItem value="Aktif">Aktif</MenuItem>
+                  <MenuItem value="Waiting list">Waiting List</MenuItem>
+                  <MenuItem value="Nonaktif">Nonaktif</MenuItem>
+                </TextField>
                 <Button
                   variant="contained"
                   color="primary"
@@ -529,99 +548,77 @@ export default function DataSantri({ onNavigate, onLogout }) {
                   onClick={bukaFormTambah}
                   disabled={loading || cabangLoading || Boolean(cabangError) || dataCabang.length === 0}
                   sx={{
-                    height: { xs: 44, sm: 48 },
-                    minHeight: { xs: 44, sm: 48 },
+                    height: 44,
+                    minHeight: 44,
                     px: 2,
                     fontSize: "0.875rem",
                     flexShrink: 0,
                     whiteSpace: "nowrap",
                     gridColumn: { xs: "1 / -1", md: "auto" },
-                    justifySelf: { xs: "start", md: "end" },
+                    justifySelf: { xs: "stretch", md: "end" },
                   }}
                 >
                   Tambah Santri Baru
                 </Button>
               </Box>
               <Box>
-                <Stack spacing={1}>
-                  <Stack direction="row" spacing={0.75} alignItems="center">
-                    <BusinessOutlined
-                      sx={{ fontSize: 18, color: "primary.main" }}
-                      aria-hidden="true"
-                    />
-                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                      Pilih Cabang
-                    </Typography>
-                    {cabangLoading && (
-                      <Typography role="status" variant="caption" color="text.secondary">
-                        Memuat daftar cabang...
-                      </Typography>
-                    )}
-                  </Stack>
-                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-                    {opsiFilterCabang.map((cabang) => {
-                      const active = filterCabang === cabang.id;
-                      return (
-                        <Chip
-                          key={cabang.id}
-                          label={cabang.label}
-                          onClick={() => {
-                            setFilterCabang(cabang.id);
-                            setFilterKelas("Semua");
-                          }}
-                          clickable
-                          disabled={cabangLoading || Boolean(cabangError)}
-                          aria-pressed={active}
-                          sx={{
-                            minHeight: 44,
-                            fontWeight: 700,
-                            backgroundColor: active ? "primary.main" : "action.hover",
-                            color: active ? "primary.contrastText" : "text.primary",
-                            "&:hover": {
-                              backgroundColor: active ? "primary.dark" : "action.selected",
-                            },
-                          }}
-                        />
-                      );
-                    })}
-                  </Box>
-                </Stack>
-              </Box>
-              <Stack component="section" spacing={1} aria-label="Filter status santri">
-                <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                  Status Santri
+                <Typography variant="caption" sx={{ fontWeight: 700, color: "text.secondary", display: "block", mb: 0.75 }}>
+                  Filter Cabang
                 </Typography>
-                <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1 }}>
-                  {[
-                    { id: "Semua", label: "Semua Data" },
-                    { id: "Waiting list", label: "Waiting List" },
-                    { id: "Nonaktif", label: "Nonaktif" },
-                  ].map((cat) => {
-                    const active = kategori === cat.id;
-                    return (
-                      <Chip
-                        key={cat.id}
-                        label={cat.label}
-                        onClick={() => setKategori(cat.id)}
-                        clickable
-                        aria-pressed={active}
-                        sx={{
-                          minHeight: 44,
-                          cursor: "pointer",
-                          fontWeight: 700,
-                          fontSize: "0.8rem",
-                          py: 0.5,
-                          backgroundColor: active ? "#2E6F40" : "#F1F5F1",
-                          color: active ? "#FFFFFF" : "#4A5E4E",
-                          "&:hover": {
-                            backgroundColor: active ? "#245A33" : "#E2EBE2",
-                          },
-                        }}
-                      />
-                    );
-                  })}
-                </Stack>
-              </Stack>
+                <Box
+                  sx={{
+                    display: "grid",
+                  gridTemplateColumns: {
+                    xs: "repeat(2, minmax(0, 1fr))",
+                    sm: "repeat(auto-fit, minmax(150px, 1fr))",
+                  },
+                  gap: 1,
+                  p: 0.75,
+                  borderRadius: "12px",
+                  backgroundColor: "#F4F7F3",
+                  border: "1px solid #E5ECE4",
+                }}
+                role="group"
+                aria-label="Filter cabang"
+              >
+                {opsiFilterCabang.map((cabang) => {
+                  const active = filterCabang === cabang.id;
+                  return (
+                    <Button
+                      key={cabang.id}
+                      onClick={() => {
+                        setFilterCabang(cabang.id);
+                        setFilterKelas("Semua");
+                      }}
+                      disabled={cabangLoading || Boolean(cabangError)}
+                      aria-pressed={active}
+                      sx={{
+                        minHeight: 40,
+                        px: 1.5,
+                        borderRadius: "9px",
+                        fontWeight: 700,
+                        fontSize: "0.82rem",
+                        textTransform: "none",
+                        justifyContent: "center",
+                        backgroundColor: active ? "primary.main" : "#FFFFFF",
+                        color: active ? "primary.contrastText" : "text.primary",
+                        border: "1px solid",
+                        borderColor: active ? "primary.main" : "#E2EAE1",
+                        boxShadow: "none",
+                        "&:hover": {
+                          backgroundColor: active ? "primary.dark" : "#F8FAF8",
+                          borderColor: active ? "primary.dark" : "#C5D8C7",
+                          boxShadow: "none",
+                          transform: "none",
+                        },
+                      }}
+                    >
+                      {cabang.label}
+                    </Button>
+                  );
+                })}
+              </Box>
+              </Box>
             </Stack>
           </Box>
 

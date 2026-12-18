@@ -227,22 +227,26 @@ export default function ProgresBelajar({
           {/* Controls Bar */}
           <Box sx={{ p: { xs: 2, sm: 2.75 }, borderBottom: "1px solid #EEF3ED" }}>
             <Stack spacing={2}>
-              <Stack spacing={1}>
-                <Stack direction="row" spacing={0.75} alignItems="center">
-                  <BusinessOutlined
-                    sx={{ fontSize: 18, color: "primary.main" }}
-                    aria-hidden="true"
-                  />
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                    Pilih Cabang
-                  </Typography>
-                  {cabangLoading && (
-                    <Typography role="status" variant="caption" color="text.secondary">
-                      Memuat daftar cabang...
-                    </Typography>
-                  )}
-                </Stack>
-                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+              <Box>
+                <Typography variant="caption" sx={{ fontWeight: 700, color: "text.secondary", display: "block", mb: 0.75 }}>
+                  Filter Cabang
+                </Typography>
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: {
+                      xs: "repeat(2, minmax(0, 1fr))",
+                      sm: "repeat(auto-fit, minmax(150px, 1fr))",
+                    },
+                    gap: 1,
+                    p: 0.75,
+                    borderRadius: "12px",
+                    backgroundColor: "#F4F7F3",
+                    border: "1px solid #E5ECE4",
+                  }}
+                  role="group"
+                  aria-label="Filter cabang"
+                >
                   {[
                     { id: SEMUA_CABANG, label: "Semua Cabang" },
                     ...(santriUntukProgres.some((santri) => !santri.cabangId)
@@ -255,30 +259,41 @@ export default function ProgresBelajar({
                   ].map((cabang) => {
                     const active = filterCabang === cabang.id;
                     return (
-                      <Chip
+                      <Button
                         key={cabang.id}
-                        label={cabang.label}
                         onClick={() => {
                           setFilterCabang(cabang.id);
                           setFilterKelas("Semua");
                         }}
-                        clickable
                         disabled={cabangLoading || Boolean(cabangError)}
                         aria-pressed={active}
                         sx={{
-                          minHeight: 44,
+                          minHeight: 40,
+                          px: 1.5,
+                          borderRadius: "9px",
                           fontWeight: 700,
-                          backgroundColor: active ? "primary.main" : "action.hover",
+                          fontSize: "0.82rem",
+                          textTransform: "none",
+                          justifyContent: "center",
+                          backgroundColor: active ? "primary.main" : "#FFFFFF",
                           color: active ? "primary.contrastText" : "text.primary",
+                          border: "1px solid",
+                          borderColor: active ? "primary.main" : "#E2EAE1",
+                          boxShadow: "none",
                           "&:hover": {
-                            backgroundColor: active ? "primary.dark" : "action.selected",
+                            backgroundColor: active ? "primary.dark" : "#F8FAF8",
+                            borderColor: active ? "primary.dark" : "#C5D8C7",
+                            boxShadow: "none",
+                            transform: "none",
                           },
                         }}
-                      />
+                      >
+                        {cabang.label}
+                      </Button>
                     );
                   })}
                 </Box>
-              </Stack>
+              </Box>
               <Box
                 sx={{
                   display: "grid",

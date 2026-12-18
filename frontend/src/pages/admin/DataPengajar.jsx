@@ -501,19 +501,27 @@ export default function DataPengajar({ onNavigate, onLogout }) {
           <Alert severity="info" role="status">Memuat data pengajar...</Alert>
         ) : null}
 
-        <Stack spacing={1}>
-          <Stack direction="row" spacing={0.75} alignItems="center">
-            <BusinessOutlined sx={{ fontSize: 18, color: "primary.main" }} aria-hidden="true" />
-            <Typography variant="body2" sx={{ fontWeight: 700 }}>
-              Pilih Cabang
+        <Stack spacing={1.25}>
+          <Box>
+            <Typography variant="caption" sx={{ fontWeight: 700, color: "text.secondary", display: "block", mb: 0.75 }}>
+              Filter Cabang
             </Typography>
-            {cabangLoading && (
-              <Typography role="status" variant="caption" color="text.secondary">
-                Memuat daftar cabang...
-              </Typography>
-            )}
-          </Stack>
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: {
+                  xs: "repeat(2, minmax(0, 1fr))",
+                  sm: "repeat(auto-fit, minmax(150px, 1fr))",
+                },
+              gap: 1,
+              p: 0.75,
+              borderRadius: "12px",
+              backgroundColor: "#F4F7F3",
+              border: "1px solid #E5ECE4",
+            }}
+            role="group"
+            aria-label="Filter cabang"
+          >
             {[
               { id: "Semua", label: "Semua Cabang" },
               ...dataCabang.map((cabang) => ({
@@ -526,90 +534,125 @@ export default function DataPengajar({ onNavigate, onLogout }) {
             ].map((cabang) => {
               const active = filterCabang === cabang.id;
               return (
-                <Chip
+                <Button
                   key={cabang.id}
-                  label={cabang.label}
                   onClick={() => setFilterCabang(cabang.id)}
-                  clickable
+                  disabled={cabangLoading || Boolean(cabangError)}
                   aria-pressed={active}
                   sx={{
-                    minHeight: 44,
+                    minHeight: 40,
+                    px: 1.5,
+                    borderRadius: "9px",
                     fontWeight: 700,
-                    backgroundColor: active ? "primary.main" : "action.hover",
+                    fontSize: "0.82rem",
+                    textTransform: "none",
+                    justifyContent: "center",
+                    backgroundColor: active ? "primary.main" : "#FFFFFF",
                     color: active ? "primary.contrastText" : "text.primary",
+                    border: "1px solid",
+                    borderColor: active ? "primary.main" : "#E2EAE1",
+                    boxShadow: "none",
                     "&:hover": {
-                      backgroundColor: active ? "primary.dark" : "action.selected",
+                      backgroundColor: active ? "primary.dark" : "#F8FAF8",
+                      borderColor: active ? "primary.dark" : "#C5D8C7",
+                      boxShadow: "none",
+                      transform: "none",
                     },
                   }}
-                />
+                >
+                  {cabang.label}
+                </Button>
               );
             })}
           </Box>
-        </Stack>
+          </Box>
 
-        <Stack
-          direction={{ xs: "column", md: "row" }}
-          spacing={1.5}
-          alignItems={{ md: "center" }}
-        >
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<Add />}
-            onClick={bukaFormTambah}
-            disabled={
-              pengajarLoading ||
-              Boolean(pengajarError) ||
-              cabangLoading ||
-              Boolean(cabangError) ||
-              kelasLoading ||
-              Boolean(kelasError) ||
-              dataCabang.length === 0
-            }
-            sx={{ minHeight: 44, flexShrink: 0 }}
-          >
-            Tambah Data Pengajar
-          </Button>
-
-          <TextField
-            size="small"
-            fullWidth
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-            placeholder="Cari nama atau nomor HP pengajar"
-            inputProps={{ "aria-label": "Cari nama atau nomor HP pengajar" }}
-            InputProps={{
-              endAdornment: (
-                <InputAdornment position="end">
-                  {keyword ? (
-                    <IconButton
-                      size="small"
-                      aria-label="Hapus pencarian"
-                      onClick={() => setKeyword("")}
-                    >
-                      <Clear fontSize="small" />
-                    </IconButton>
-                  ) : (
-                    <Search sx={{ color: "text.secondary", fontSize: 20 }} />
-                  )}
-                </InputAdornment>
-              ),
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "minmax(0, 1fr)",
+                sm: "repeat(2, minmax(0, 1fr))",
+                md: "minmax(220px, 1.5fr) minmax(160px, 1fr) auto",
+              },
+              gap: 1.5,
+              alignItems: "center",
             }}
-          />
-
-          <TextField
-            select
-            size="small"
-            label="Waktu Kelas"
-            value={kategori}
-            onChange={(event) => setKategori(event.target.value)}
-            sx={{ width: { xs: "100%", md: 160 }, flexShrink: 0 }}
           >
-            <MenuItem value="Semua">Semua</MenuItem>
-            <MenuItem value="Pagi">Kelas Pagi</MenuItem>
-            <MenuItem value="Sore">Kelas Sore</MenuItem>
-            <MenuItem value="Malam">Kelas Malam</MenuItem>
-          </TextField>
+            <TextField
+              size="small"
+              fullWidth
+              label="Cari pengajar"
+              value={keyword}
+              onChange={(event) => setKeyword(event.target.value)}
+              placeholder="Nama, HP, atau cabang..."
+              sx={{
+                minWidth: 0,
+                gridColumn: { xs: "1 / -1", md: "auto" },
+                "& .MuiInputBase-root": { minHeight: 44 },
+              }}
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    {keyword ? (
+                      <IconButton
+                        size="small"
+                        aria-label="Hapus pencarian"
+                        onClick={() => setKeyword("")}
+                      >
+                        <Clear fontSize="small" />
+                      </IconButton>
+                    ) : (
+                      <Search sx={{ color: "text.secondary", fontSize: 20 }} />
+                    )}
+                  </InputAdornment>
+                ),
+              }}
+            />
+
+            <TextField
+              select
+              size="small"
+              fullWidth
+              label="Waktu Kelas"
+              value={kategori}
+              onChange={(event) => setKategori(event.target.value)}
+              sx={{
+                minWidth: 0,
+                "& .MuiInputBase-root": { minHeight: 44 },
+              }}
+            >
+              <MenuItem value="Semua">Semua</MenuItem>
+              <MenuItem value="Pagi">Kelas Pagi</MenuItem>
+              <MenuItem value="Sore">Kelas Sore</MenuItem>
+              <MenuItem value="Malam">Kelas Malam</MenuItem>
+            </TextField>
+
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<Add />}
+              onClick={bukaFormTambah}
+              disabled={
+                pengajarLoading ||
+                Boolean(pengajarError) ||
+                cabangLoading ||
+                Boolean(cabangError) ||
+                kelasLoading ||
+                Boolean(kelasError) ||
+                dataCabang.length === 0
+              }
+              sx={{
+                minHeight: 44,
+                flexShrink: 0,
+                whiteSpace: "nowrap",
+                gridColumn: { xs: "1 / -1", md: "auto" },
+                justifySelf: { xs: "stretch", md: "end" },
+              }}
+            >
+              Tambah Data Pengajar
+            </Button>
+          </Box>
         </Stack>
 
         <Paper
