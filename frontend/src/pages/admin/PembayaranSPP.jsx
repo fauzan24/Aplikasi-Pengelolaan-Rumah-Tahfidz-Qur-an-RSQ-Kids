@@ -464,48 +464,74 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                   Arsip tahun ajaran {tahunAjaran}, status pembayaran hanya dapat dilihat.
                 </Alert>
               )}
-              <Stack spacing={2} sx={{ p: { xs: 2, sm: 2.5 } }}>
-                <Stack spacing={1}>
-                  <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 700 }}>
-                    Cabang
+              <Stack spacing={1.5} sx={{ p: { xs: 2, sm: 2.5 } }}>
+                <Box>
+                  <Typography variant="caption" sx={{ fontWeight: 700, color: "text.secondary", display: "block", mb: 0.75 }}>
+                    Filter Cabang
                   </Typography>
-                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-                    {[
-                      { id: SEMUA_CABANG, label: "Semua Cabang" },
-                      ...(semuaSantri.some((santri) => !santri.cabangId)
-                        ? [{ id: CABANG_BELUM_DITENTUKAN, label: "Belum ditentukan" }]
-                        : []),
-                      ...dataCabang.map((cabang) => ({
-                        id: String(cabang.id),
-                        label: cabang.nama,
-                      })),
-                    ].map((cabang) => {
-                      const active = filterCabang === cabang.id;
-                      return (
-                        <Chip
-                          key={cabang.id}
-                          label={cabang.label}
-                          onClick={() => {
-                            setFilterCabang(cabang.id);
-                            setFilterKelas("Semua");
-                          }}
-                          clickable
-                          disabled={cabangLoading || Boolean(cabangError)}
-                          aria-pressed={active}
-                          sx={{
-                            minHeight: 44,
-                            fontWeight: 700,
-                            backgroundColor: active ? "primary.main" : "action.hover",
-                            color: active ? "primary.contrastText" : "text.primary",
-                            "&:hover": {
-                              backgroundColor: active ? "primary.dark" : "action.selected",
-                            },
-                          }}
-                        />
-                      );
-                    })}
-                  </Box>
-                </Stack>
+                  <Box
+                    sx={{
+                      display: "grid",
+                      gridTemplateColumns: {
+                        xs: "repeat(2, minmax(0, 1fr))",
+                        sm: "repeat(auto-fit, minmax(150px, 1fr))",
+                      },
+                    gap: 1,
+                    p: 0.75,
+                    borderRadius: "12px",
+                    backgroundColor: "#F4F7F3",
+                    border: "1px solid #E5ECE4",
+                  }}
+                  role="group"
+                  aria-label="Filter cabang"
+                >
+                  {[
+                    { id: SEMUA_CABANG, label: "Semua Cabang" },
+                    ...(semuaSantri.some((santri) => !santri.cabangId)
+                      ? [{ id: CABANG_BELUM_DITENTUKAN, label: "Belum ditentukan" }]
+                      : []),
+                    ...dataCabang.map((cabang) => ({
+                      id: String(cabang.id),
+                      label: cabang.nama,
+                    })),
+                  ].map((cabang) => {
+                    const active = filterCabang === cabang.id;
+                    return (
+                      <Button
+                        key={cabang.id}
+                        onClick={() => {
+                          setFilterCabang(cabang.id);
+                          setFilterKelas("Semua");
+                        }}
+                        disabled={cabangLoading || Boolean(cabangError)}
+                        aria-pressed={active}
+                        sx={{
+                          minHeight: 40,
+                          px: 1.5,
+                          borderRadius: "9px",
+                          fontWeight: 700,
+                          fontSize: "0.82rem",
+                          textTransform: "none",
+                          justifyContent: "center",
+                          backgroundColor: active ? "primary.main" : "#FFFFFF",
+                          color: active ? "primary.contrastText" : "text.primary",
+                          border: "1px solid",
+                          borderColor: active ? "primary.main" : "#E2EAE1",
+                          boxShadow: "none",
+                          "&:hover": {
+                            backgroundColor: active ? "primary.dark" : "#F8FAF8",
+                            borderColor: active ? "primary.dark" : "#C5D8C7",
+                            boxShadow: "none",
+                            transform: "none",
+                          },
+                        }}
+                      >
+                        {cabang.label}
+                      </Button>
+                    );
+                  })}
+                </Box>
+                </Box>
                 <Box
                   sx={{
                     display: "grid",
@@ -514,7 +540,7 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                       md: "repeat(2, minmax(0, 1fr))",
                       lg: "repeat(5, minmax(0, 1fr))",
                     },
-                    gap: 2,
+                    gap: 1.5,
                   }}
                 >
                   <TextField
