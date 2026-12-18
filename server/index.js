@@ -3,6 +3,8 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const mysql = require('mysql2/promise');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 const { nextSantriId, validateSantri } = require('./santri-validation');
 const { validateCabang } = require('./cabang-validation');
 const {
@@ -159,6 +161,94 @@ app.use(cors({
   },
 }));
 app.use(express.json({ limit: '100kb' }));
+
+app.post('/api/login', async (req, res) => {
+  try {
+    const { username, password } = req.body;
+
+    if (
+      typeof username !== 'string' ||
+      typeof password !== 'string' ||
+      !username.trim() ||
+      !password
+    ) {
+      return res.status(400).json({
+        error: 'Username dan password wajib diisi.',
+      });
+    }
+
+    const [rows] = await db.execute(
+      `SELECT id, username, password, role, nama, email
+       FROM users
+       WHERE username = ?
+       LIMIT 1`,
+      [username.trim()],
+    );
+
+    const pengguna = rows[0];
+
+    if (!pengguna) {
+      return res.status(401).json({
+        error: 'Username atau password salah.',
+      });
+    }
+
+    const isBcryptHash = /^\$2[aby]\$\d{2}\$/.test(pengguna.password);
+
+    const passwordValid = isBcryptHash
+      ? await bcrypt.compare(password, pengguna.password)
+      : password === pengguna.password;
+
+    if (!passwordValid) {
+      return res.status(401).json({
+        error: 'Username atau password salah.',
+      });
+    }
+
+    if (!process.env.JWT_SECRET) {
+      throw new Error('JWT_SECRET belum diatur di .env');
+    }
+
+    if (!isBcryptHash) {
+      const passwordHash = await bcrypt.hash(password, 10);
+
+      await db.execute(
+        'UPDATE users SET password = ? WHERE id = ?',
+        [passwordHash, pengguna.id],
+      );
+    }
+
+    const token = jwt.sign(
+      {
+        id: pengguna.id,
+        username: pengguna.username,
+        role: pengguna.role,
+        nama: pengguna.nama,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: '1d' },
+    );
+
+    return res.json({
+      message: 'Login berhasil.',
+      token,
+      pengguna: {
+        id: pengguna.id,
+        username: pengguna.username,
+        nama: pengguna.nama,
+        email: pengguna.email,
+        role: pengguna.role,
+      },
+    });
+  } catch (error) {
+    console.error('Login error:', error);
+
+    return res.status(500).json({
+      error: 'Terjadi kesalahan saat login.',
+    });
+  }
+});
+
 
 function httpError(status, message) {
   const error = new Error(message);
@@ -1190,11 +1280,6 @@ app.delete('/api/progres-belajar/:jenis/:id', async (req, res) => {
     throw httpError(404, 'Data progres belajar tidak ditemukan.');
   }
   res.status(204).end();
-});
-
-app.get('/users', async (req, res) => {
-  const [rows] = await db.query('SELECT * FROM users');
-  res.json(rows);
 });
 
 app.use((error, req, res, next) => {
