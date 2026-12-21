@@ -179,12 +179,23 @@ app.post('/api/login', async (req, res) => {
     }
 
     const [rows] = await db.execute(
-      `SELECT id, username, password, role, nama, email
-       FROM users
-       WHERE username = ?
-       LIMIT 1`,
-      [username.trim()],
-    );
+  `SELECT
+     u.id,
+     u.username,
+     u.password,
+     u.role,
+     u.nama,
+     u.email,
+     p.id AS pengajarId,
+     p.cabang_id AS cabangId,
+     c.nama AS cabangNama
+   FROM users u
+   LEFT JOIN pengajar p ON p.user_id = u.id
+   LEFT JOIN cabang c ON c.id = p.cabang_id
+   WHERE u.username = ?
+   LIMIT 1`,
+  [username.trim()],
+);
 
     const pengguna = rows[0];
 
@@ -220,26 +231,31 @@ app.post('/api/login', async (req, res) => {
     }
 
     const token = jwt.sign(
-      {
-        id: pengguna.id,
-        username: pengguna.username,
-        role: pengguna.role,
-        nama: pengguna.nama,
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: '1d' },
-    );
-
+  {
+    id: pengguna.id,
+    username: pengguna.username,
+    role: pengguna.role,
+    nama: pengguna.nama,
+    pengajarId: pengguna.pengajarId,
+    cabangId: pengguna.cabangId,
+    cabangNama: pengguna.cabangNama,
+  },
+  process.env.JWT_SECRET,
+  { expiresIn: '1d' },
+);
     return res.json({
       message: 'Login berhasil.',
       token,
       pengguna: {
-        id: pengguna.id,
-        username: pengguna.username,
-        nama: pengguna.nama,
-        email: pengguna.email,
-        role: pengguna.role,
-      },
+    id: pengguna.id,
+    username: pengguna.username,
+    nama: pengguna.nama,
+    email: pengguna.email,
+    role: pengguna.role,
+    pengajarId: pengguna.pengajarId,
+    cabangId: pengguna.cabangId,
+    cabangNama: pengguna.cabangNama,
+  },
     });
   } catch (error) {
     console.error('Login error:', error);
