@@ -51,7 +51,11 @@ import { cocokKelasSantri } from "../utils/kelasFilter";
 
 const getTahunAjaranBerjalan = () => {
   const sekarang = new Date();
-  const tahunMulai = sekarang.getMonth() >= 6 ? sekarang.getFullYear() : sekarang.getFullYear() - 1;
+  const tahunMulai =
+    sekarang.getMonth() >= 6
+      ? sekarang.getFullYear()
+      : sekarang.getFullYear() - 1;
+
   return `${tahunMulai}/${tahunMulai + 1}`;
 };
 
@@ -86,11 +90,16 @@ const predikatRataRata = (nilai) => {
   return "D";
 };
 
-export default function RaportPage({ Layout, ...layoutProps }) {
+export default function RaportPage({ Layout, pengguna, ...layoutProps }) {
+  const isPengajar =
+    String(pengguna?.role || "").toLowerCase() === "pengajar";
+
   const { raport, loading, error, muatUlang, simpanCatatan } = useRaport();
   const { periode } = usePeriodeAkademik();
+
   const [pencarian, setPencarian] = useState("");
   const [filterCabang, setFilterCabang] = useState(SEMUA_CABANG);
+
   const {
     dataCabang,
     dataSantri,
@@ -98,7 +107,9 @@ export default function RaportPage({ Layout, ...layoutProps }) {
     loading: cabangLoading,
     error: cabangError,
   } = useCabangSantri();
+
   const {
+    dataKelas,
     kelasTersedia,
     opsiFilterKelas,
     filterKelas,
@@ -107,16 +118,55 @@ export default function RaportPage({ Layout, ...layoutProps }) {
     error: kelasError,
     muatUlang: muatUlangKelas,
   } = useKelasCabang(filterCabang);
+
+  // Pengajar hanya menggunakan kelas yang memiliki pengajarId sesuai akun login.
+  // Admin tetap menggunakan daftar kelas hasil filter cabang.
+  const kelasUntukDitampilkan = useMemo(() => {
+    if (!isPengajar) return kelasTersedia;
+    if (!pengguna?.pengajarId) return [];
+
+    return dataKelas.filter(
+      (kelas) =>
+        String(kelas.pengajarId) === String(pengguna.pengajarId)
+    );
+  }, [
+    isPengajar,
+    dataKelas,
+    kelasTersedia,
+    pengguna?.pengajarId,
+  ]);
+
+  const opsiKelasUntukDitampilkan = useMemo(() => {
+    if (!isPengajar) return opsiFilterKelas;
+
+    return kelasUntukDitampilkan.map((kelas) => ({
+      value: String(kelas.id),
+      label: `${kelas.nama}${kelas.waktu ? ` (${kelas.waktu})` : ""}`,
+    }));
+  }, [isPengajar, kelasUntukDitampilkan, opsiFilterKelas]);
+
   const [periodeFilter, setPeriodeFilter] = useState(null);
+
   const tahunAjaran =
-    periodeFilter?.tahunAjaran || periode?.tahunAjaran || getTahunAjaranBerjalan();
-  const semester = periodeFilter?.semester || periode?.semester || "Ganjil";
+    periodeFilter?.tahunAjaran ||
+    periode?.tahunAjaran ||
+    getTahunAjaranBerjalan();
+
+  const semester =
+    periodeFilter?.semester || periode?.semester || "Ganjil";
+
   const [santriTerpilih, setSantriTerpilih] = useState(null);
   const [modeDialog, setModeDialog] = useState("");
   const [catatanEdit, setCatatanEdit] = useState([]);
   const [simpanLoading, setSimpanLoading] = useState(false);
   const [simpanError, setSimpanError] = useState("");
-  const [toast, setToast] = useState({ open: false, message: "", severity: "success" });
+
+  const [toast, setToast] = useState({
+    open: false,
+    message: "",
+    severity: "success",
+  });
+
   const [tanggalCetak] = useState(() =>
     new Date().toLocaleDateString("id-ID", {
       day: "numeric",
@@ -127,56 +177,99 @@ export default function RaportPage({ Layout, ...layoutProps }) {
 
   const tahunAjaranTersedia = useMemo(() => {
     const tahun = new Set(raport.map((item) => item.tahunAjaran));
-    if (periode?.tahunAjaran) tahun.add(periode.tahunAjaran);
-    if (!tahun.size) tahun.add(getTahunAjaranBerjalan());
+
+    if (periode?.tahunAjaran) {
+      tahun.add(periode.tahunAjaran);
+    }
+
+    if (!tahun.size) {
+      tahun.add(getTahunAjaranBerjalan());
+    }
+
     return [...tahun].sort((a, b) => b.localeCompare(a));
   }, [raport, periode]);
 
   const daftarRaport = useMemo(
     () =>
       raport.filter(
-        (item) => item.tahunAjaran === tahunAjaran && item.semester === semester
+        (item) =>
+          item.tahunAjaran === tahunAjaran &&
+          item.semester === semester
       ),
     [raport, tahunAjaran, semester]
   );
-  const daftarRaportCabang = useMemo(
-    () =>
-      daftarRaport.filter((item) =>
-        cocokCabangSantri(item, filterCabang, indeksCabangSantri)
-      ),
-    [daftarRaport, filterCabang, indeksCabangSantri]
-  );
+
+  const daftarRaportCabang = useMemo(() => {
+    if (isPengajar) {
+      const idKelasPengajar = new Set(
+        kelasUntukDitampilkan.map((kelas) => String(kelas.id))
+      );
+
+      return daftarRaport.filter((item) =>
+        idKelasPengajar.has(String(item.kelasId))
+      );
+    }
+
+    return daftarRaport.filter((item) =>
+      cocokCabangSantri(item, filterCabang, indeksCabangSantri)
+    );
+  }, [
+    isPengajar,
+    daftarRaport,
+    kelasUntukDitampilkan,
+    filterCabang,
+    indeksCabangSantri,
+  ]);
 
   const daftarSantri = useMemo(() => {
     return daftarRaportCabang.filter((item) => {
       const cocokPencarian =
         item.nama.toLowerCase().includes(pencarian.toLowerCase()) ||
         item.nis.toLowerCase().includes(pencarian.toLowerCase());
-      const cocokKelas = cocokKelasSantri(item, filterKelas, kelasTersedia);
+
+      const cocokKelas = cocokKelasSantri(
+        item,
+        filterKelas,
+        kelasUntukDitampilkan
+      );
+
       return cocokPencarian && cocokKelas;
     });
-  }, [daftarRaportCabang, pencarian, filterKelas, kelasTersedia]);
+  }, [
+    daftarRaportCabang,
+    pencarian,
+    filterKelas,
+    kelasUntukDitampilkan,
+  ]);
 
   const hitungRataRata = (dataNilai) => {
     const nilaiTerisi = dataNilai.filter(
-      (item) => item.nilai !== null && Number.isFinite(Number(item.nilai))
+      (item) =>
+        item.nilai !== null &&
+        Number.isFinite(Number(item.nilai))
     );
+
     if (!nilaiTerisi.length) return "—";
-    const total = nilaiTerisi.reduce((sum, item) => sum + Number(item.nilai), 0);
+
+    const total = nilaiTerisi.reduce(
+      (sum, item) => sum + Number(item.nilai),
+      0
+    );
+
     return (total / nilaiTerisi.length).toFixed(1);
   };
 
   const periodeBisaDiedit = (item) =>
     Boolean(
       periode &&
-      item.tahunAjaran === periode.tahunAjaran &&
-      item.semester === periode.semester &&
-      !periode.arsipTahunAjaran.includes(item.tahunAjaran) &&
-      !periode.arsipPeriode.some(
-        (arsip) =>
-          arsip.tahunAjaran === item.tahunAjaran &&
-          arsip.semester === item.semester
-      )
+        item.tahunAjaran === periode.tahunAjaran &&
+        item.semester === periode.semester &&
+        !periode.arsipTahunAjaran.includes(item.tahunAjaran) &&
+        !periode.arsipPeriode.some(
+          (arsip) =>
+            arsip.tahunAjaran === item.tahunAjaran &&
+            arsip.semester === item.semester
+        )
     );
 
   const bukaRaport = (item) => {
@@ -186,9 +279,16 @@ export default function RaportPage({ Layout, ...layoutProps }) {
 
   const bukaEdit = (item) => {
     setSantriTerpilih(item);
+
     setCatatanEdit(
       item.nilai.map(
-        ({ aspek, catatan, predikat, catatanOtomatis, catatanSaran }) => ({
+        ({
+          aspek,
+          catatan,
+          predikat,
+          catatanOtomatis,
+          catatanSaran,
+        }) => ({
           aspek,
           catatan,
           predikat,
@@ -197,6 +297,7 @@ export default function RaportPage({ Layout, ...layoutProps }) {
         })
       )
     );
+
     setSimpanError("");
     setModeDialog("edit");
   };
@@ -204,7 +305,9 @@ export default function RaportPage({ Layout, ...layoutProps }) {
   const ubahCatatan = (aspek, catatan) => {
     setCatatanEdit((sebelumnya) =>
       sebelumnya.map((item) =>
-        item.aspek === aspek ? { ...item, catatan, otomatis: false } : item
+        item.aspek === aspek
+          ? { ...item, catatan, otomatis: false }
+          : item
       )
     );
   };
@@ -225,8 +328,10 @@ export default function RaportPage({ Layout, ...layoutProps }) {
 
   const simpanPerkembangan = async () => {
     if (!santriTerpilih) return;
+
     setSimpanLoading(true);
     setSimpanError("");
+
     try {
       const raportDiperbarui = await simpanCatatan({
         nis: santriTerpilih.nis,
@@ -237,15 +342,20 @@ export default function RaportPage({ Layout, ...layoutProps }) {
           catatan: item.otomatis ? "" : item.catatan,
         })),
       });
+
       setSantriTerpilih(raportDiperbarui);
       setModeDialog("lihat");
+
       setToast({
         open: true,
         message: `Catatan perkembangan ${santriTerpilih.nama} berhasil disimpan.`,
         severity: "success",
       });
     } catch (saveError) {
-      setSimpanError(saveError.message || "Catatan perkembangan gagal disimpan.");
+      setSimpanError(
+        saveError.message ||
+          "Catatan perkembangan gagal disimpan."
+      );
     } finally {
       setSimpanLoading(false);
     }
@@ -254,6 +364,7 @@ export default function RaportPage({ Layout, ...layoutProps }) {
   const cetakRaport = (item) => {
     setSantriTerpilih(item);
     setModeDialog("lihat");
+
     setTimeout(() => {
       window.print();
     }, 400);
@@ -261,14 +372,31 @@ export default function RaportPage({ Layout, ...layoutProps }) {
 
   return (
     <Layout {...layoutProps}>
-      <Stack spacing={3.5} sx={{ width: "100%", maxWidth: 1280, mx: "auto", pb: 4 }}>
-        {/* Header Title */}
+      <Stack
+        spacing={3.5}
+        sx={{
+          width: "100%",
+          maxWidth: 1280,
+          mx: "auto",
+          pb: 4,
+        }}
+      >
+                {/* Header Title */}
         <Box>
-          <Typography variant="h5" sx={{ fontWeight: 800, color: "#1B2A1E" }}>
+          <Typography
+            variant="h5"
+            sx={{ fontWeight: 800, color: "#1B2A1E" }}
+          >
             Raport & Laporan Belajar Santri
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            Nilai diambil dari Input Nilai. Catatan perkembangan dapat dilengkapi pada periode aktif.
+
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ mt: 0.5 }}
+          >
+            Nilai diambil dari Input Nilai. Catatan perkembangan
+            dapat dilengkapi pada periode aktif.
           </Typography>
         </Box>
 
@@ -284,12 +412,39 @@ export default function RaportPage({ Layout, ...layoutProps }) {
           }}
         >
           {[
-            { label: "Total Raport Tersedia", count: `${daftarRaportCabang.length} Santri`, icon: MenuBook, color: "#2E6F40", bg: "#EBF5ED" },
-            { label: "Raport Kelas Pagi", count: `${daftarRaportCabang.filter((x) => x.kelas === "Pagi").length} Santri`, icon: SchoolOutlined, color: "#D97706", bg: "#FEF3C7" },
-            { label: "Raport Kelas Sore", count: `${daftarRaportCabang.filter((x) => x.kelas === "Sore").length} Santri`, icon: EmojiEventsOutlined, color: "#2563EB", bg: "#EFF6FF" },
-            { label: "Raport Kelas Malam", count: `${daftarRaportCabang.filter((x) => x.kelas === "Malam").length} Santri`, icon: EmojiEventsOutlined, color: "#4F46E5", bg: "#EEF2FF" },
+            {
+              label: "Total Raport Tersedia",
+              count: `${daftarRaportCabang.length} Santri`,
+              icon: MenuBook,
+              color: "#2E6F40",
+              bg: "#EBF5ED",
+            },
+            {
+              label: "Raport Kelas Pagi",
+              count: `${
+                daftarRaportCabang.filter(
+                  (x) => x.kelas === "Pagi"
+                ).length
+              } Santri`,
+              icon: SchoolOutlined,
+              color: "#D97706",
+              bg: "#FEF3C7",
+            },
+            {
+              label: "Raport Kelas Sore",
+              count: `${
+                daftarRaportCabang.filter(
+                  (x) => x.kelas === "Sore"
+                ).length
+              } Santri`,
+              icon: EmojiEventsOutlined,
+              color: "#2563EB",
+              bg: "#EFF6FF",
+            },
+
           ].map((item) => {
             const Icon = item.icon;
+
             return (
               <Card
                 key={item.label}
@@ -303,20 +458,41 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                   },
                 }}
               >
-                <CardContent sx={{ p: 0, width: "100%", "&:last-child": { pb: 0 } }}>
+                <CardContent
+                  sx={{
+                    p: 0,
+                    width: "100%",
+                    "&:last-child": { pb: 0 },
+                  }}
+                >
                   <Stack
                     direction="row"
                     alignItems="center"
                     sx={{ width: "100%" }}
                   >
                     <Box sx={{ minWidth: 0, pr: 7 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 600, color: "#6A7D6E", mb: 0.75 }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontWeight: 600,
+                          color: "#6A7D6E",
+                          mb: 0.75,
+                        }}
+                      >
                         {item.label}
                       </Typography>
-                      <Typography variant="h4" sx={{ fontWeight: 800, color: "#1B2A1E" }}>
+
+                      <Typography
+                        variant="h4"
+                        sx={{
+                          fontWeight: 800,
+                          color: "#1B2A1E",
+                        }}
+                      >
                         {item.count}
                       </Typography>
                     </Box>
+
                     <Box
                       sx={{
                         position: "absolute",
@@ -357,11 +533,16 @@ export default function RaportPage({ Layout, ...layoutProps }) {
               Memuat raport dari nilai yang tersimpan...
             </Alert>
           )}
+
           {error && (
             <Alert
               severity="error"
               action={
-                <Button color="inherit" size="small" onClick={muatUlang}>
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={muatUlang}
+                >
                   Muat ulang
                 </Button>
               }
@@ -370,17 +551,23 @@ export default function RaportPage({ Layout, ...layoutProps }) {
               Raport gagal dimuat: {error}
             </Alert>
           )}
-          {cabangError && (
+
+          {!isPengajar && cabangError && (
             <Alert severity="error" sx={{ m: 2 }}>
               Filter cabang tidak tersedia: {cabangError}
             </Alert>
           )}
+
           {kelasError && (
             <Alert
               severity="error"
               sx={{ m: 2 }}
               action={
-                <Button color="inherit" size="small" onClick={muatUlangKelas}>
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={muatUlangKelas}
+                >
                   Coba lagi
                 </Button>
               }
@@ -388,76 +575,117 @@ export default function RaportPage({ Layout, ...layoutProps }) {
               Daftar kelas gagal dimuat: {kelasError}
             </Alert>
           )}
+
           {/* Controls Bar */}
-          <Box sx={{ p: { xs: 2, sm: 2.75 }, borderBottom: "1px solid #EEF3ED" }}>
+          <Box
+            sx={{
+              p: { xs: 2, sm: 2.75 },
+              borderBottom: "1px solid #EEF3ED",
+            }}
+          >
             <Stack spacing={2}>
-              <Box>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: "text.secondary", display: "block", mb: 0.75 }}>
-                  Filter Cabang
-                </Typography>
-                <Box
-                  sx={{
-                    display: "grid",
-                    gridTemplateColumns: {
-                      xs: "repeat(2, minmax(0, 1fr))",
-                      sm: "repeat(auto-fit, minmax(150px, 1fr))",
+              {!isPengajar && (
+                <Box>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      fontWeight: 700,
+                      color: "text.secondary",
+                      display: "block",
+                      mb: 0.75,
+                    }}
+                  >
+                    Filter Cabang
+                  </Typography>
+
+                  <Box
+                    sx={{
+                      display: "grid",
+                      gridTemplateColumns: {
+                      xs: "repeat(1, minmax(0, 1fr))",
+                      sm: "repeat(3, minmax(0, 1fr))",
                     },
-                    gap: 1,
-                    p: 0.75,
-                    borderRadius: "12px",
-                    backgroundColor: "#F4F7F3",
-                    border: "1px solid #E5ECE4",
-                  }}
-                  role="group"
-                  aria-label="Filter cabang"
-                >
-                  {[
-                    { id: SEMUA_CABANG, nama: "Semua Cabang" },
-                    ...(dataSantri.some((santri) => !santri.cabangId)
-                      ? [{ id: CABANG_BELUM_DITENTUKAN, nama: "Belum ditentukan" }]
-                      : []),
-                    ...dataCabang.map((cabang) => ({
-                      id: String(cabang.id),
-                      nama: cabang.nama,
-                    })),
-                  ].map((cabang) => {
-                    const active = filterCabang === cabang.id;
-                    return (
-                      <Button
-                        key={cabang.id}
-                        onClick={() => {
-                          setFilterCabang(cabang.id);
-                          setFilterKelas("Semua");
-                        }}
-                        disabled={cabangLoading || Boolean(cabangError)}
-                        aria-pressed={active}
-                        sx={{
-                          minHeight: 40,
-                          px: 1.5,
-                          borderRadius: "9px",
-                          fontWeight: 700,
-                          fontSize: "0.82rem",
-                          textTransform: "none",
-                          justifyContent: "center",
-                          backgroundColor: active ? "primary.main" : "#FFFFFF",
-                          color: active ? "primary.contrastText" : "text.primary",
-                          border: "1px solid",
-                          borderColor: active ? "primary.main" : "#E2EAE1",
-                          boxShadow: "none",
-                          "&:hover": {
-                            backgroundColor: active ? "primary.dark" : "#F8FAF8",
-                            borderColor: active ? "primary.dark" : "#C5D8C7",
+                      gap: 1,
+                      p: 0.75,
+                      borderRadius: "12px",
+                      backgroundColor: "#F4F7F3",
+                      border: "1px solid #E5ECE4",
+                    }}
+                    role="group"
+                    aria-label="Filter cabang"
+                  >
+                    {[
+                      {
+                        id: SEMUA_CABANG,
+                        nama: "Semua Cabang",
+                      },
+                      ...(dataSantri.some(
+                        (santri) => !santri.cabangId
+                      )
+                        ? [
+                            {
+                              id: CABANG_BELUM_DITENTUKAN,
+                              nama: "Belum ditentukan",
+                            },
+                          ]
+                        : []),
+                      ...dataCabang.map((cabang) => ({
+                        id: String(cabang.id),
+                        nama: cabang.nama,
+                      })),
+                    ].map((cabang) => {
+                      const active = filterCabang === cabang.id;
+
+                      return (
+                        <Button
+                          key={cabang.id}
+                          onClick={() => {
+                            setFilterCabang(cabang.id);
+                            setFilterKelas("Semua");
+                          }}
+                          disabled={
+                            cabangLoading || Boolean(cabangError)
+                          }
+                          aria-pressed={active}
+                          sx={{
+                            minHeight: 40,
+                            px: 1.5,
+                            borderRadius: "9px",
+                            fontWeight: 700,
+                            fontSize: "0.82rem",
+                            textTransform: "none",
+                            justifyContent: "center",
+                            backgroundColor: active
+                              ? "primary.main"
+                              : "#FFFFFF",
+                            color: active
+                              ? "primary.contrastText"
+                              : "text.primary",
+                            border: "1px solid",
+                            borderColor: active
+                              ? "primary.main"
+                              : "#E2EAE1",
                             boxShadow: "none",
-                            transform: "none",
-                          },
-                        }}
-                      >
-                        {cabang.nama}
-                      </Button>
-                    );
-                  })}
+                            "&:hover": {
+                              backgroundColor: active
+                                ? "primary.dark"
+                                : "#F8FAF8",
+                              borderColor: active
+                                ? "primary.dark"
+                                : "#C5D8C7",
+                              boxShadow: "none",
+                              transform: "none",
+                            },
+                          }}
+                        >
+                          {cabang.nama}
+                        </Button>
+                      );
+                    })}
+                  </Box>
                 </Box>
-              </Box>
+              )}
+
               <Box
                 sx={{
                   display: "grid",
@@ -483,9 +711,12 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                   sx={{ width: "100%", minWidth: 0 }}
                 >
                   {tahunAjaranTersedia.map((tahun) => (
-                    <MenuItem key={tahun} value={tahun}>{tahun}</MenuItem>
+                    <MenuItem key={tahun} value={tahun}>
+                      {tahun}
+                    </MenuItem>
                   ))}
                 </TextField>
+
                 <TextField
                   select
                   size="small"
@@ -502,6 +733,7 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                   <MenuItem value="Ganjil">Ganjil</MenuItem>
                   <MenuItem value="Genap">Genap</MenuItem>
                 </TextField>
+
                 <TextField
                   size="small"
                   placeholder="Cari nama atau NIS santri..."
@@ -512,31 +744,51 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                     input: {
                       startAdornment: (
                         <InputAdornment position="start">
-                          <Search sx={{ color: "#8E9E90", fontSize: 20 }} />
+                          <Search
+                            sx={{
+                              color: "#8E9E90",
+                              fontSize: 20,
+                            }}
+                          />
                         </InputAdornment>
                       ),
                     },
                   }}
                 />
+
                 <TextField
                   select
                   size="small"
                   label="Kelas"
                   value={filterKelas}
-                  onChange={(event) => setFilterKelas(event.target.value)}
+                  onChange={(event) =>
+                    setFilterKelas(event.target.value)
+                  }
                   disabled={kelasLoading || Boolean(kelasError)}
-                  helperText={kelasLoading ? "Memuat daftar kelas..." : ""}
+                  helperText={
+                    kelasLoading ? "Memuat daftar kelas..." : ""
+                  }
                   sx={{ width: "100%", minWidth: 0 }}
                 >
                   <MenuItem value="Semua">Semua Kelas</MenuItem>
-                  {opsiFilterKelas.map((opsi) => (
-                    <MenuItem key={opsi.value} value={opsi.value}>
+
+                  {opsiKelasUntukDitampilkan.map((opsi) => (
+                    <MenuItem
+                      key={opsi.value}
+                      value={opsi.value}
+                    >
                       {opsi.label}
                     </MenuItem>
                   ))}
-                  {!opsiFilterKelas.length && !kelasLoading && (
-                    <MenuItem disabled>Belum ada kelas di cabang ini</MenuItem>
-                  )}
+
+                  {!opsiKelasUntukDitampilkan.length &&
+                    !kelasLoading && (
+                      <MenuItem disabled>
+                        {isPengajar
+                          ? "Belum ada kelas yang diampu"
+                          : "Belum ada kelas di cabang ini"}
+                      </MenuItem>
+                    )}
                 </TextField>
               </Box>
             </Stack>
@@ -546,7 +798,9 @@ export default function RaportPage({ Layout, ...layoutProps }) {
             <Table sx={{ minWidth: 700 }}>
               <TableHead>
                 <TableRow>
-                  <TableCell align="center" sx={{ width: 60 }}>NO</TableCell>
+                  <TableCell align="center" sx={{ width: 60 }}>
+                    NO
+                  </TableCell>
                   <TableCell>NIS</TableCell>
                   <TableCell>NAMA SANTRI</TableCell>
                   <TableCell>KELAS</TableCell>
@@ -558,6 +812,7 @@ export default function RaportPage({ Layout, ...layoutProps }) {
               <TableBody>
                 {daftarSantri.map((item, idx) => {
                   const avg = hitungRataRata(item.nilai);
+
                   const initials = item.nama
                     .split(" ")
                     .map((n) => n[0])
@@ -566,14 +821,32 @@ export default function RaportPage({ Layout, ...layoutProps }) {
 
                   return (
                     <TableRow key={item.nis} hover>
-                      <TableCell align="center" sx={{ color: "#8E9E90", fontWeight: 600 }}>
+                      <TableCell
+                        align="center"
+                        sx={{
+                          color: "#8E9E90",
+                          fontWeight: 600,
+                        }}
+                      >
                         {idx + 1}
                       </TableCell>
-                      <TableCell sx={{ fontWeight: 700, color: "#2E6F40", fontSize: "0.84rem" }}>
+
+                      <TableCell
+                        sx={{
+                          fontWeight: 700,
+                          color: "#2E6F40",
+                          fontSize: "0.84rem",
+                        }}
+                      >
                         {item.nis}
                       </TableCell>
+
                       <TableCell>
-                        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                        <Stack
+                          direction="row"
+                          spacing={1.5}
+                          sx={{ alignItems: "center" }}
+                        >
                           <Avatar
                             sx={{
                               width: 34,
@@ -586,35 +859,68 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                           >
                             {initials}
                           </Avatar>
-                          <Typography variant="body2" sx={{ fontWeight: 700, color: "#1A251D" }}>
+
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              fontWeight: 700,
+                              color: "#1A251D",
+                            }}
+                          >
                             {item.nama}
                           </Typography>
                         </Stack>
                       </TableCell>
+
                       <TableCell>
                         <Chip
-                          label={item.kelas ? `Kelas ${item.kelas}` : "Kelas belum ditentukan"}
+                          label={
+                            item.kelas
+                              ? `Kelas ${item.kelas}`
+                              : "Kelas belum ditentukan"
+                          }
                           size="small"
                           sx={{
-                            backgroundColor: item.kelas === "Pagi" ? "#FEF3C7" : "#EFF6FF",
-                            color: item.kelas === "Pagi" ? "#92400E" : "#1E40AF",
+                            backgroundColor:
+                              item.kelas === "Pagi"
+                                ? "#FEF3C7"
+                                : "#EFF6FF",
+                            color:
+                              item.kelas === "Pagi"
+                                ? "#92400E"
+                                : "#1E40AF",
                             fontWeight: 700,
                             fontSize: "0.74rem",
                           }}
                         />
                       </TableCell>
+
                       <TableCell>
-                        <Typography variant="body2" sx={{ fontWeight: 800, color: "#2E6F40" }}>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            fontWeight: 800,
+                            color: "#2E6F40",
+                          }}
+                        >
                           {avg}
                         </Typography>
                       </TableCell>
+
                       <TableCell align="center">
-                        <Stack direction="row" spacing={0.5} sx={{ justifyContent: "center" }}>
+                        <Stack
+                          direction="row"
+                          spacing={0.5}
+                          sx={{ justifyContent: "center" }}
+                        >
                           <Tooltip title="Lihat & Cetak Raport">
                             <IconButton
                               size="small"
                               onClick={() => bukaRaport(item)}
-                              sx={{ color: "#2E6F40", backgroundColor: "#EBF5ED" }}
+                              sx={{
+                                color: "#2E6F40",
+                                backgroundColor: "#EBF5ED",
+                              }}
                             >
                               <VisibilityOutlined fontSize="small" />
                             </IconButton>
@@ -632,7 +938,10 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                               onClick={() => bukaEdit(item)}
                               disabled={!periodeBisaDiedit(item)}
                               aria-label="Edit catatan perkembangan"
-                              sx={{ color: "#D97706", backgroundColor: "#FEF3C7" }}
+                              sx={{
+                                color: "#D97706",
+                                backgroundColor: "#FEF3C7",
+                              }}
                             >
                               <EditOutlined fontSize="small" />
                             </IconButton>
@@ -642,7 +951,10 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                             <IconButton
                               size="small"
                               onClick={() => cetakRaport(item)}
-                              sx={{ color: "#2563EB", backgroundColor: "#EFF6FF" }}
+                              sx={{
+                                color: "#2563EB",
+                                backgroundColor: "#EFF6FF",
+                              }}
                             >
                               <PrintOutlined fontSize="small" />
                             </IconButton>
@@ -652,15 +964,20 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                     </TableRow>
                   );
                 })}
+
                 {!daftarSantri.length && (
                   <TableRow>
-                    <TableCell colSpan={6} align="center" sx={{ py: 5, color: "text.secondary" }}>
+                    <TableCell
+                      colSpan={6}
+                      align="center"
+                      sx={{ py: 5, color: "text.secondary" }}
+                    >
                       {loading
                         ? "Sedang memuat nilai raport..."
                         : error
                           ? "Raport belum dapat ditampilkan sampai data berhasil dimuat."
                           : daftarRaportCabang.length
-                            ? "Tidak ada raport yang sesuai dengan filter cabang, kelas, atau pencarian."
+                            ? "Tidak ada raport yang sesuai dengan filter kelas atau pencarian."
                             : `Belum ada nilai Input Nilai untuk tahun ajaran ${tahunAjaran} semester ${semester}.`}
                     </TableCell>
                   </TableRow>
@@ -669,15 +986,22 @@ export default function RaportPage({ Layout, ...layoutProps }) {
             </Table>
           </TableContainer>
 
-          <Box sx={{ p: 2, px: 3, backgroundColor: "#FCFDFC", borderTop: "1px solid #EEF3ED" }}>
+          <Box
+            sx={{
+              p: 2,
+              px: 3,
+              backgroundColor: "#FCFDFC",
+              borderTop: "1px solid #EEF3ED",
+            }}
+          >
             <Typography variant="caption" color="text.secondary">
-              Menampilkan {daftarSantri.length} dari {daftarRaportCabang.length} santri
+              Menampilkan {daftarSantri.length} dari{" "}
+              {daftarRaportCabang.length} santri
             </Typography>
           </Box>
         </Paper>
       </Stack>
-
-      {/* Modal View Raport */}
+            {/* Modal View Raport */}
       <Dialog
         open={modeDialog === "lihat"}
         onClose={() => setModeDialog("")}
@@ -689,16 +1013,35 @@ export default function RaportPage({ Layout, ...layoutProps }) {
           },
         }}
       >
-        <DialogTitle sx={{ p: 3, pb: 1, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <Typography component="span" variant="h6" sx={{ fontWeight: 800, color: "#1B2A1E" }}>
+        <DialogTitle
+          sx={{
+            p: 3,
+            pb: 1,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          <Typography
+            component="span"
+            variant="h6"
+            sx={{ fontWeight: 800, color: "#1B2A1E" }}
+          >
             Pratinjau Raport Hasil Belajar Santri
           </Typography>
-          <IconButton size="small" onClick={() => setModeDialog("")}>
+
+          <IconButton
+            size="small"
+            onClick={() => setModeDialog("")}
+          >
             <Close fontSize="small" />
           </IconButton>
         </DialogTitle>
 
-        <DialogContent dividers sx={{ p: { xs: 2.5, sm: 4 } }}>
+        <DialogContent
+          dividers
+          sx={{ p: { xs: 2.5, sm: 4 } }}
+        >
           {santriTerpilih && (
             <Box id="area-cetak-raport">
               {/* Certificate / Report Card Header */}
@@ -710,12 +1053,29 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                   borderBottom: "2px solid #2E6F40",
                 }}
               >
-                <Typography variant="h5" sx={{ fontWeight: 800, color: "#2E6F40", letterSpacing: "0.02em" }}>
+                <Typography
+                  variant="h5"
+                  sx={{
+                    fontWeight: 800,
+                    color: "#2E6F40",
+                    letterSpacing: "0.02em",
+                  }}
+                >
                   RUMAH SAHABAT QUR'AN – RSQ KIDS BATAM
                 </Typography>
-                <Typography variant="caption" sx={{ color: "#5F7463", display: "block", mt: 0.25 }}>
-                  Jl. R. Soeprapto No. 12, Batu Aji, Kota Batam · Telp: (0778) 456-789
+
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "#5F7463",
+                    display: "block",
+                    mt: 0.25,
+                  }}
+                >
+                  Jl. R. Soeprapto No. 12, Batu Aji, Kota Batam ·
+                  Telp: (0778) 456-789
                 </Typography>
+
                 <Typography
                   variant="subtitle1"
                   sx={{
@@ -737,7 +1097,10 @@ export default function RaportPage({ Layout, ...layoutProps }) {
               <Box
                 sx={{
                   display: "grid",
-                  gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+                  gridTemplateColumns: {
+                    xs: "1fr",
+                    sm: "1fr 1fr",
+                  },
                   gap: 1.5,
                   mb: 3,
                   p: 2,
@@ -747,42 +1110,117 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                 }}
               >
                 <Typography variant="body2">
-                  <strong>Nama Santri:</strong> {santriTerpilih.nama}
+                  <strong>Nama Santri:</strong>{" "}
+                  {santriTerpilih.nama}
                 </Typography>
+
                 <Typography variant="body2">
-                  <strong>Tahun Ajaran:</strong> {santriTerpilih.tahunAjaran} ({santriTerpilih.semester})
+                  <strong>Tahun Ajaran:</strong>{" "}
+                  {santriTerpilih.tahunAjaran} (
+                  {santriTerpilih.semester})
                 </Typography>
+
                 <Typography variant="body2">
                   <strong>NIS:</strong> {santriTerpilih.nis}
                 </Typography>
+
                 <Typography variant="body2">
-                  <strong>Kelas / Halaqah:</strong> {santriTerpilih.kelas || "Belum ditentukan"}
+                  <strong>Kelas / Halaqah:</strong>{" "}
+                  {santriTerpilih.kelas || "Belum ditentukan"}
                 </Typography>
+
                 <Typography variant="body2">
-                  <strong>Ustadzah Pembimbing:</strong> {santriTerpilih.pengajar}
+                  <strong>Ustadzah Pembimbing:</strong>{" "}
+                  {santriTerpilih.pengajar}
                 </Typography>
               </Box>
 
               {/* Grades Table */}
-              <TableContainer sx={{ border: "1px solid #E5ECE4", borderRadius: "10px", mb: 3 }}>
+              <TableContainer
+                sx={{
+                  border: "1px solid #E5ECE4",
+                  borderRadius: "10px",
+                  mb: 3,
+                }}
+              >
                 <Table size="small">
                   <TableHead>
                     <TableRow sx={{ backgroundColor: "#2E6F40" }}>
-                      <TableCell sx={{ color: "#000000", fontWeight: 700, width: 50 }}>No</TableCell>
-                      <TableCell sx={{ color: "#000000", fontWeight: 700 }}>Aspek Penilaian</TableCell>
-                      <TableCell align="center" sx={{ color: "#000000", fontWeight: 700 }}>Nilai</TableCell>
-                      <TableCell align="center" sx={{ color: "#000000", fontWeight: 700 }}>Predikat</TableCell>
-                      <TableCell sx={{ color: "#000000", fontWeight: 700 }}>Catatan Perkembangan</TableCell>
+                      <TableCell
+                        sx={{
+                          color: "#000000",
+                          fontWeight: 700,
+                          width: 50,
+                        }}
+                      >
+                        No
+                      </TableCell>
+
+                      <TableCell
+                        sx={{
+                          color: "#000000",
+                          fontWeight: 700,
+                        }}
+                      >
+                        Aspek Penilaian
+                      </TableCell>
+
+                      <TableCell
+                        align="center"
+                        sx={{
+                          color: "#000000",
+                          fontWeight: 700,
+                        }}
+                      >
+                        Nilai
+                      </TableCell>
+
+                      <TableCell
+                        align="center"
+                        sx={{
+                          color: "#000000",
+                          fontWeight: 700,
+                        }}
+                      >
+                        Predikat
+                      </TableCell>
+
+                      <TableCell
+                        sx={{
+                          color: "#000000",
+                          fontWeight: 700,
+                        }}
+                      >
+                        Catatan Perkembangan
+                      </TableCell>
                     </TableRow>
                   </TableHead>
+
                   <TableBody>
                     {santriTerpilih.nilai.map((n, idx) => (
                       <TableRow key={n.pelajaran} hover>
-                        <TableCell sx={{ fontWeight: 600 }}>{idx + 1}</TableCell>
-                        <TableCell sx={{ fontWeight: 600, color: "#1A251D" }}>{n.pelajaran}</TableCell>
-                        <TableCell align="center" sx={{ fontWeight: 800 }}>
-                          {n.nilai === null ? "Belum diisi" : n.nilai}
+                        <TableCell sx={{ fontWeight: 600 }}>
+                          {idx + 1}
                         </TableCell>
+
+                        <TableCell
+                          sx={{
+                            fontWeight: 600,
+                            color: "#1A251D",
+                          }}
+                        >
+                          {n.pelajaran}
+                        </TableCell>
+
+                        <TableCell
+                          align="center"
+                          sx={{ fontWeight: 800 }}
+                        >
+                          {n.nilai === null
+                            ? "Belum diisi"
+                            : n.nilai}
+                        </TableCell>
+
                         <TableCell align="center">
                           <Chip
                             label={n.predikat || "—"}
@@ -790,11 +1228,18 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                             sx={{
                               fontWeight: 800,
                               height: 22,
-                              backgroundColor: n.predikat === "A" ? "#DCFCE7" : "#CFFAFE",
-                              color: n.predikat === "A" ? "#166534" : "#0E7490",
+                              backgroundColor:
+                                n.predikat === "A"
+                                  ? "#DCFCE7"
+                                  : "#CFFAFE",
+                              color:
+                                n.predikat === "A"
+                                  ? "#166534"
+                                  : "#0E7490",
                             }}
                           />
                         </TableCell>
+
                         <TableCell sx={{ color: "#4B5E4F" }}>
                           {n.catatan ||
                             (n.nilai === null
@@ -819,13 +1264,30 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                   mb: 4,
                 }}
               >
-                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: "#2E6F40" }}>
+                <Typography
+                  variant="subtitle2"
+                  sx={{
+                    fontWeight: 700,
+                    color: "#2E6F40",
+                  }}
+                >
                   Rata-rata Nilai Keseluruhan:
                 </Typography>
-                <Typography variant="h5" sx={{ fontWeight: 800, color: "#2E6F40" }}>
+
+                <Typography
+                  variant="h5"
+                  sx={{
+                    fontWeight: 800,
+                    color: "#2E6F40",
+                  }}
+                >
                   {hitungRataRata(santriTerpilih.nilai)}
                   {" · Predikat "}
-                  {predikatRataRata(Number(hitungRataRata(santriTerpilih.nilai)))}
+                  {predikatRataRata(
+                    Number(
+                      hitungRataRata(santriTerpilih.nilai)
+                    )
+                  )}
                 </Typography>
               </Box>
 
@@ -840,124 +1302,246 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                 }}
               >
                 <Box>
-                  <Typography variant="caption" sx={{ color: "#6A7D6E" }}>Mengetahui,</Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 700, mt: 0.5 }}>Orang Tua / Wali Santri</Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{ color: "#6A7D6E" }}
+                  >
+                    Mengetahui,
+                  </Typography>
+
+                  <Typography
+                    variant="body2"
+                    sx={{ fontWeight: 700, mt: 0.5 }}
+                  >
+                    Orang Tua / Wali Santri
+                  </Typography>
+
                   <Box sx={{ height: 60 }} />
-                  <Typography variant="body2">( ........................................ )</Typography>
+
+                  <Typography variant="body2">
+                    ( ........................................ )
+                  </Typography>
                 </Box>
+
                 <Box>
-                  <Typography variant="caption" sx={{ color: "#6A7D6E" }}>
+                  <Typography
+                    variant="caption"
+                    sx={{ color: "#6A7D6E" }}
+                  >
                     Batam, {tanggalCetak}
                   </Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 700, mt: 0.5 }}>Ustadzah Pembimbing</Typography>
+
+                  <Typography
+                    variant="body2"
+                    sx={{ fontWeight: 700, mt: 0.5 }}
+                  >
+                    Ustadzah Pembimbing
+                  </Typography>
+
                   <Box sx={{ height: 60 }} />
-                  <Typography variant="body2">( {santriTerpilih.pengajar} )</Typography>
+
+                  <Typography variant="body2">
+                    ( {santriTerpilih.pengajar} )
+                  </Typography>
                 </Box>
               </Box>
             </Box>
           )}
         </DialogContent>
 
-        <DialogActions sx={{ p: 2.5, px: 3, gap: 1 }}>
-          <Button onClick={() => setModeDialog("")} sx={{ color: "#6A7D6E" }}>
+        <DialogActions
+          sx={{ p: 2.5, px: 3, gap: 1 }}
+        >
+          <Button
+            onClick={() => setModeDialog("")}
+            sx={{ color: "#6A7D6E" }}
+          >
             Tutup
           </Button>
+
           <Button
             variant="outlined"
             startIcon={<EditOutlined />}
             onClick={() => bukaEdit(santriTerpilih)}
-            disabled={!santriTerpilih || !periodeBisaDiedit(santriTerpilih)}
-            sx={{ borderColor: "#2E6F40", color: "#2E6F40" }}
+            disabled={
+              !santriTerpilih ||
+              !periodeBisaDiedit(santriTerpilih)
+            }
+            sx={{
+              borderColor: "#2E6F40",
+              color: "#2E6F40",
+            }}
           >
             Edit Catatan
           </Button>
+
           <Button
             variant="contained"
             startIcon={<PrintOutlined />}
             onClick={() => window.print()}
-            sx={{ backgroundColor: "#2E6F40", "&:hover": { backgroundColor: "#235933" } }}
+            sx={{
+              backgroundColor: "#2E6F40",
+              "&:hover": {
+                backgroundColor: "#235933",
+              },
+            }}
           >
             Cetak Raport Ini
           </Button>
         </DialogActions>
       </Dialog>
-
-      {/* Modal Edit Catatan */}
+            {/* Modal Edit Catatan */}
       <Dialog
         open={modeDialog === "edit"}
         onClose={() => setModeDialog("")}
         fullWidth
         maxWidth="sm"
       >
-        <DialogTitle sx={{ fontWeight: 800, color: "#1B2A1E", pt: 3, px: 3 }}>
+        <DialogTitle
+          sx={{
+            fontWeight: 800,
+            color: "#1B2A1E",
+            pt: 3,
+            px: 3,
+          }}
+        >
           Catatan Perkembangan Santri
         </DialogTitle>
+
         <DialogContent dividers sx={{ px: 3, py: 2.5 }}>
           {santriTerpilih && (
             <Stack spacing={2.5}>
-              <Box sx={{ p: 2, borderRadius: "10px", backgroundColor: "#F4FAF5" }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: "#2E6F40" }}>
+              <Box
+                sx={{
+                  p: 2,
+                  borderRadius: "10px",
+                  backgroundColor: "#F4FAF5",
+                }}
+              >
+                <Typography
+                  variant="subtitle2"
+                  sx={{
+                    fontWeight: 800,
+                    color: "#2E6F40",
+                  }}
+                >
                   {santriTerpilih.nama} ({santriTerpilih.nis})
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {santriTerpilih.tahunAjaran} · Semester {santriTerpilih.semester}
+
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                >
+                  {santriTerpilih.tahunAjaran} · Semester{" "}
+                  {santriTerpilih.semester}
                 </Typography>
               </Box>
 
-              {simpanError && <Alert severity="error">{simpanError}</Alert>}
+              {simpanError && (
+                <Alert severity="error">{simpanError}</Alert>
+              )}
+
               {catatanEdit.map((catatan) => {
                 const nilai = santriTerpilih.nilai.find(
                   (item) => item.aspek === catatan.aspek
                 );
+
                 return (
                   <Stack
                     key={catatan.aspek}
                     spacing={1.25}
-                    sx={{ p: 1.5, border: "1px solid #E5ECE4", borderRadius: "10px" }}
+                    sx={{
+                      p: 1.5,
+                      border: "1px solid #E5ECE4",
+                      borderRadius: "10px",
+                    }}
                   >
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: "#1B2A1E" }}>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        fontWeight: 700,
+                        color: "#1B2A1E",
+                      }}
+                    >
                       {nilai?.pelajaran}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      Nilai Input Nilai: {nilai?.nilai ?? "Belum diisi"}
-                      {nilai?.predikat ? ` · Predikat ${nilai.predikat}` : ""}
+
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                    >
+                      Nilai Input Nilai:{" "}
+                      {nilai?.nilai ?? "Belum diisi"}
+                      {nilai?.predikat
+                        ? ` · Predikat ${nilai.predikat}`
+                        : ""}
                     </Typography>
+
                     <Stack
                       direction="row"
-                      sx={{ alignItems: "center", justifyContent: "space-between", gap: 1 }}
+                      sx={{
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 1,
+                      }}
                     >
-                      <Typography variant="caption" sx={{ fontWeight: 700 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{ fontWeight: 700 }}
+                      >
                         Template catatan (pilih bila sesuai)
                       </Typography>
+
                       <Button
                         size="small"
-                        onClick={() => isiCatatanOtomatis(catatan.aspek)}
+                        onClick={() =>
+                          isiCatatanOtomatis(catatan.aspek)
+                        }
                         disabled={!catatan.catatanSaran}
-                        sx={{ color: "#2E6F40", textTransform: "none", flexShrink: 0 }}
+                        sx={{
+                          color: "#2E6F40",
+                          textTransform: "none",
+                          flexShrink: 0,
+                        }}
                       >
                         Isi otomatis
                       </Button>
                     </Stack>
-                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-                      {(TEMPLATE_CATATAN[catatan.aspek] || []).map((template) => (
-                        <Chip
-                          key={template}
-                          label={template}
-                          onClick={() => ubahCatatan(catatan.aspek, template)}
-                          clickable
-                          sx={{
-                            height: "auto",
-                            maxWidth: "100%",
-                            borderRadius: "8px",
-                            "& .MuiChip-label": {
-                              display: "block",
-                              whiteSpace: "normal",
-                              py: 0.75,
-                            },
-                          }}
-                        />
-                      ))}
+
+                    <Box
+                      sx={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: 1,
+                      }}
+                    >
+                      {(TEMPLATE_CATATAN[catatan.aspek] || []).map(
+                        (template) => (
+                          <Chip
+                            key={template}
+                            label={template}
+                            onClick={() =>
+                              ubahCatatan(
+                                catatan.aspek,
+                                template
+                              )
+                            }
+                            clickable
+                            sx={{
+                              height: "auto",
+                              maxWidth: "100%",
+                              borderRadius: "8px",
+                              "& .MuiChip-label": {
+                                display: "block",
+                                whiteSpace: "normal",
+                                py: 0.75,
+                              },
+                            }}
+                          />
+                        )
+                      )}
                     </Box>
+
                     <TextField
                       fullWidth
                       multiline
@@ -965,14 +1549,24 @@ export default function RaportPage({ Layout, ...layoutProps }) {
                       maxRows={5}
                       label="Catatan Perkembangan"
                       value={catatan.catatan}
-                      slotProps={{ htmlInput: { maxLength: 1000 } }}
+                      slotProps={{
+                        htmlInput: { maxLength: 1000 },
+                      }}
                       onChange={(event) =>
-                        ubahCatatan(catatan.aspek, event.target.value)
+                        ubahCatatan(
+                          catatan.aspek,
+                          event.target.value
+                        )
                       }
                     />
+
                     {catatan.otomatis && catatan.predikat && (
-                      <Typography variant="caption" color="success.main">
-                        Terisi otomatis berdasarkan grade {catatan.predikat}.
+                      <Typography
+                        variant="caption"
+                        color="success.main"
+                      >
+                        Terisi otomatis berdasarkan grade{" "}
+                        {catatan.predikat}.
                       </Typography>
                     )}
                   </Stack>
@@ -981,43 +1575,73 @@ export default function RaportPage({ Layout, ...layoutProps }) {
             </Stack>
           )}
         </DialogContent>
-        <DialogActions sx={{ p: 2.5, px: 3, gap: 1 }}>
-          <Button onClick={() => setModeDialog("lihat")} sx={{ color: "#6A7D6E" }}>
+
+        <DialogActions
+          sx={{ p: 2.5, px: 3, gap: 1 }}
+        >
+          <Button
+            onClick={() => setModeDialog("lihat")}
+            sx={{ color: "#6A7D6E" }}
+          >
             Batal
           </Button>
+
           <Button
             variant="contained"
             startIcon={<SaveOutlined />}
             onClick={simpanPerkembangan}
-            disabled={simpanLoading || !santriTerpilih || !periodeBisaDiedit(santriTerpilih)}
-            sx={{ backgroundColor: "#2E6F40", "&:hover": { backgroundColor: "#235933" } }}
+            disabled={
+              simpanLoading ||
+              !santriTerpilih ||
+              !periodeBisaDiedit(santriTerpilih)
+            }
+            sx={{
+              backgroundColor: "#2E6F40",
+              "&:hover": {
+                backgroundColor: "#235933",
+              },
+            }}
           >
-            {simpanLoading ? "Menyimpan..." : "Simpan Catatan"}
+            {simpanLoading
+              ? "Menyimpan..."
+              : "Simpan Catatan"}
           </Button>
         </DialogActions>
       </Dialog>
 
+      {/* Notifikasi */}
       <Snackbar
         open={toast.open}
         autoHideDuration={3000}
-        onClose={() => setToast({ ...toast, open: false })}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        onClose={() =>
+          setToast({ ...toast, open: false })
+        }
+        anchorOrigin={{
+          vertical: "bottom",
+          horizontal: "right",
+        }}
       >
-        <Alert severity={toast.severity} sx={{ borderRadius: "10px" }}>
+        <Alert
+          severity={toast.severity}
+          sx={{ borderRadius: "10px" }}
+        >
           {toast.message}
         </Alert>
       </Snackbar>
 
+      {/* Print Style */}
       <style>
         {`
           @media print {
             body * {
               visibility: hidden;
             }
+
             #area-cetak-raport,
             #area-cetak-raport * {
               visibility: visible;
             }
+
             #area-cetak-raport {
               display: block !important;
               position: absolute !important;
@@ -1026,6 +1650,7 @@ export default function RaportPage({ Layout, ...layoutProps }) {
               width: 100%;
               padding: 24px;
             }
+
             @page {
               size: A4 portrait;
               margin: 10mm;

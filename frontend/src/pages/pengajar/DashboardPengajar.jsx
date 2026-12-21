@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Add,
   AssignmentTurnedIn,
@@ -9,6 +9,7 @@ import {
   HourglassEmptyRounded,
   Search,
   SchoolOutlined,
+  LocationOn,
   ArrowForward,
 } from "@mui/icons-material";
 import {
@@ -39,10 +40,45 @@ import LayoutPengajar from "../../components/pengajar/LayoutPengajar";
 import { useNilai } from "../../context/NilaiContext";
 import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 
-export default function DashboardPengajar({ onLogout, onNavigate }) {
+export default function DashboardPengajar({ pengguna, onLogout, onNavigate }) {
   const navigate = useNavigate();
   const { santri } = useNilai();
   const { periode } = usePeriodeAkademik();
+const [daftarKelas, setDaftarKelas] = useState([]);
+
+useEffect(() => {
+  const ambilKelas = async () => {
+    try {
+      const response = await fetch("http://localhost:5000/api/kelas");
+
+      if (!response.ok) {
+        throw new Error("Gagal mengambil data kelas");
+      }
+
+      const data = await response.json();
+
+    setDaftarKelas(
+      Array.isArray(data) ? data : Array.isArray(data.data) ? data.data : []
+    );
+    } catch (error) {
+      console.error("Gagal mengambil kelas:", error);
+    }
+  };
+
+  ambilKelas();
+}, []);
+
+const cabangPengajar = [
+  ...new Set(
+    daftarKelas
+      .filter(
+        (kelas) => String(kelas.pengajarId) === String(pengguna?.id)
+      )
+      .map((kelas) => kelas.cabangNama)
+      .filter(Boolean)
+  ),
+];
+
   const [keyword, setKeyword] = useState("");
   const [filterKelas, setFilterKelas] = useState("Semua");
   const [filterStatus, setFilterStatus] = useState("Semua");
@@ -245,6 +281,51 @@ export default function DashboardPengajar({ onLogout, onNavigate }) {
             </Stack>
           </Box>
         </Paper>
+
+    {/* INFORMASI CABANG PENGAJAR */}
+    <Paper
+      elevation={0}
+      sx={{
+        p: 2.5,
+        borderRadius: "16px",
+        border: "1px solid #E5ECE4",
+        backgroundColor: "#FFFFFF",
+        display: "flex",
+        alignItems: "center",
+        gap: 2,
+      }}
+    >
+      <Box
+        sx={{
+          width: 48,
+          height: 48,
+          borderRadius: "12px",
+          backgroundColor: "#EBF5ED",
+          color: "#2E6F40",
+          display: "grid",
+          placeItems: "center",
+          flexShrink: 0,
+        }}
+      >
+        <LocationOn sx={{ fontSize: 27 }} />
+      </Box>
+
+      <Box>
+        <Typography
+          variant="body2"
+          sx={{ color: "#6A7E6D", fontWeight: 600 }}
+        >
+          Cabang Tempat Mengajar
+        </Typography>
+
+        <Typography
+          variant="h6"
+          sx={{ color: "#2E6F40", fontWeight: 800 }}
+        >
+          {pengguna?.cabangNama || "Belum ada cabang"}
+        </Typography>
+      </Box>
+    </Paper>
 
         {/* 4 Stat Cards */}
         <Box
