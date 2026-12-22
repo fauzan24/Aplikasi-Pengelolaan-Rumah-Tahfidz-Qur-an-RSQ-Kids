@@ -32,7 +32,16 @@ import { dapatkanPeriodeAkademik } from "../../data/penilaianProgres";
 import { useCabangSantri } from "../../hooks/useCabangSantri";
 import { useKelasCabang } from "../../hooks/useKelasCabang";
 import { isSantriWaitingList } from "../../utils/santriStatus";
-import { SEMUA_CABANG } from "../../utils/cabangFilter";
+
+import {
+  SEMUA_CABANG,
+  CABANG_BELUM_DITENTUKAN,
+  cocokCabangSantri,
+} from "../../utils/cabangFilter";
+
+// ==================================================
+// KATEGORI PROGRES
+// ==================================================
 
 const kategoriProgres = [
   { key: "tilawah", label: "Tilawah" },
@@ -40,6 +49,10 @@ const kategoriProgres = [
   { key: "hafalan-doa", label: "Do'a" },
   { key: "hafalan-hadist", label: "Hadist" },
 ];
+
+// ==================================================
+// HELPER DATA KELAS
+// ==================================================
 
 const ambilIdKelas = (kelas) =>
   kelas?.id ?? kelas?.kelasId ?? kelas?.kelas_id;
@@ -50,6 +63,33 @@ const ambilIdPengajar = (kelas) =>
 const ambilIdKelasSantri = (santri) =>
   santri?.kelasId ?? santri?.kelas_id;
 
+const ambilIdCabangKelas = (kelas) =>
+  kelas?.cabangId ??
+  kelas?.cabang_id ??
+  kelas?.id_cabang ??
+  kelas?.cabang?.id;
+
+// ==================================================
+// HELPER DATA CABANG
+// ==================================================
+
+const ambilIdCabang = (cabang) =>
+  cabang?.id ??
+  cabang?.cabangId ??
+  cabang?.cabang_id ??
+  cabang?.id_cabang;
+
+const ambilNamaCabang = (cabang) =>
+  cabang?.nama ??
+  cabang?.namaCabang ??
+  cabang?.nama_cabang ??
+  cabang?.cabang ??
+  "Cabang tanpa nama";
+
+// ==================================================
+// HALAMAN PROGRES BELAJAR
+// ==================================================
+
 export default function ProgresBelajar({
   pengguna,
   Layout = LayoutPengajar,
@@ -57,9 +97,28 @@ export default function ProgresBelajar({
   onLogout,
   onDetail,
 }) {
-  // ==============================
+  // ==================================================
+  // IDENTITAS PENGGUNA
+  // ==================================================
+
+  const isPengajar = pengguna?.role === "pengajar";
+
+  const idPengajarLogin =
+    pengguna?.pengajarId ?? pengguna?.pengajar_id;
+
+  // ==================================================
+  // STATE FILTER DAN PENCARIAN
+  // ==================================================
+
+  const [keyword, setKeyword] = useState("");
+  const [filterKelas, setFilterKelas] = useState("Semua");
+  const [filterCabang, setFilterCabang] = useState(
+    SEMUA_CABANG
+  );
+
+  // ==================================================
   // DATA PROGRES
-  // ==============================
+  // ==================================================
 
   const {
     progres = [],
@@ -68,9 +127,9 @@ export default function ProgresBelajar({
     muatUlang: muatUlangProgres,
   } = useProgresBelajar();
 
-  // ==============================
+  // ==================================================
   // PERIODE AKADEMIK
-  // ==============================
+  // ==================================================
 
   const {
     periode: periodeSekarang,
@@ -91,43 +150,40 @@ export default function ProgresBelajar({
     periodeSekarang?.semester ||
     "";
 
-  const [keyword, setKeyword] = useState("");
-  const [filterKelas, setFilterKelas] = useState("Semua");
-
-  // ==============================
-  // DATA SANTRI
-  // ==============================
+  // ==================================================
+  // DATA CABANG DAN SANTRI
+  // ==================================================
 
   const {
+    dataCabang = [],
     dataSantri = [],
+    indeksCabangSantri,
     loading: santriLoading,
     error: santriError,
     muatUlang: muatUlangSantri,
   } = useCabangSantri();
 
-  // ==============================
+  // ==================================================
   // DATA KELAS
-  // ==============================
+  // Admin: mengambil kelas sesuai cabang terpilih.
+  // Pengajar: mengambil semua kelas untuk difilter
+  // berdasarkan pengajar yang sedang login.
+  // ==================================================
+
+  const cabangUntukKelas = isPengajar
+    ? SEMUA_CABANG
+    : filterCabang;
 
   const {
     dataKelas = [],
     loading: kelasLoading,
     error: kelasError,
     muatUlang: muatUlangKelas,
-  } = useKelasCabang(SEMUA_CABANG);
+  } = useKelasCabang(cabangUntukKelas);
 
-  // ==============================
-  // IDENTITAS PENGGUNA
-  // ==============================
-
-  const isPengajar = pengguna?.role === "pengajar";
-
-  const idPengajarLogin =
-    pengguna?.pengajarId ?? pengguna?.pengajar_id;
-
-  // ==============================
-  // FILTER KELAS PENGAJAR
-  // ==============================
+  // ==================================================
+  // FILTER KELAS BERDASARKAN ROLE
+  // ==================================================
 
   const kelasPengajar = useMemo(() => {
     if (!isPengajar) return [];
@@ -147,15 +203,16 @@ export default function ProgresBelajar({
     );
   }, [dataKelas, isPengajar, idPengajarLogin]);
 
-  // ==============================
-  // NORMALISASI KELAS
-  // ==============================
+  // ==================================================
+  // NORMALISASI DAN FILTER KELAS
+  // ==================================================
 
   const kelasUntukDitampilkan = useMemo(() => {
     const semuaKelas = dataKelas
       .map((kelas) => ({
         ...kelas,
         id: ambilIdKelas(kelas),
+        cabangId: ambilIdCabangKelas(kelas),
         nama:
           kelas.nama ??
           kelas.nama_kelas ??
@@ -169,12 +226,28 @@ export default function ProgresBelajar({
           kelas.id !== null
       );
 
-    // Admin dapat melihat semua kelas.
+    // ADMIN: filter kelas sesuai cabang terpilih.
     if (!isPengajar) {
-      return semuaKelas;
+      if (filterCabang === SEMUA_CABANG) {
+        return semuaKelas;
+      }
+
+      if (filterCabang === CABANG_BELUM_DITENTUKAN) {
+        return semuaKelas.filter(
+          (kelas) =>
+            kelas.cabangId === undefined ||
+            kelas.cabangId === null ||
+            kelas.cabangId === ""
+        );
+      }
+
+      return semuaKelas.filter(
+        (kelas) =>
+          String(kelas.cabangId) === String(filterCabang)
+      );
     }
 
-    // Pengajar hanya dapat melihat kelas yang diampu.
+    // PENGAJAR: hanya kelas yang diampu.
     const idKelasPengajar = new Set(
       kelasPengajar.map((kelas) =>
         String(ambilIdKelas(kelas))
@@ -184,11 +257,16 @@ export default function ProgresBelajar({
     return semuaKelas.filter((kelas) =>
       idKelasPengajar.has(String(kelas.id))
     );
-  }, [dataKelas, isPengajar, kelasPengajar]);
+  }, [
+    dataKelas,
+    isPengajar,
+    filterCabang,
+    kelasPengajar,
+  ]);
 
-  // ==============================
-  // PILIHAN FILTER KELAS
-  // ==============================
+  // ==================================================
+  // OPSI FILTER KELAS
+  // ==================================================
 
   const opsiKelasUntukDitampilkan = useMemo(() => {
     return kelasUntukDitampilkan.map((kelas) => ({
@@ -199,42 +277,90 @@ export default function ProgresBelajar({
     }));
   }, [kelasUntukDitampilkan]);
 
-  // Reset filter apabila kelas yang dipilih tidak tersedia.
+  // ==================================================
+  // RESET FILTER KELAS JIKA CABANG BERUBAH
+  // ==================================================
+
+  useEffect(() => {
+    setFilterKelas("Semua");
+  }, [filterCabang]);
+
+  // ==================================================
+  // RESET FILTER KELAS JIKA KELAS TIDAK TERSEDIA
+  // ==================================================
+
   useEffect(() => {
     if (
-      filterKelas !== "Semua" &&
-      !opsiKelasUntukDitampilkan.some(
+      kelasLoading ||
+      kelasError ||
+      filterKelas === "Semua"
+    ) {
+      return;
+    }
+
+    const kelasMasihTersedia =
+      opsiKelasUntukDitampilkan.some(
         (kelas) =>
           kelas.value === String(filterKelas)
-      )
-    ) {
+      );
+
+    if (!kelasMasihTersedia) {
       setFilterKelas("Semua");
     }
-  }, [filterKelas, opsiKelasUntukDitampilkan]);
+  }, [
+    filterKelas,
+    opsiKelasUntukDitampilkan,
+    kelasLoading,
+    kelasError,
+  ]);
 
-  // ==============================
-  // FILTER SANTRI BERDASARKAN PENGAJAR
-  // ==============================
+  // ==================================================
+  // OPSI FILTER CABANG ADMIN
+  // ==================================================
+
+  const opsiCabangUntukDitampilkan = useMemo(() => {
+    const daftarCabang = dataCabang
+      .map((cabang) => {
+        const id = ambilIdCabang(cabang);
+
+        return {
+          value: String(id ?? ""),
+          label: ambilNamaCabang(cabang),
+        };
+      })
+      .filter((cabang) => cabang.value !== "");
+
+    return [
+      {
+        value: SEMUA_CABANG,
+        label: "Semua Cabang",
+      },
+      ...daftarCabang,
+    ];
+  }, [dataCabang]);
+
+  // ==================================================
+  // DATA SANTRI BERDASARKAN ROLE
+  // ==================================================
 
   const santriUntukProgres = useMemo(() => {
-    // Hilangkan santri Waiting List.
+    // Menghilangkan santri Waiting List.
     const santriAktif = dataSantri.filter(
       (santri) => !isSantriWaitingList(santri)
     );
 
-    // Jika admin, tampilkan semua santri aktif.
+    // Admin mendapatkan seluruh santri aktif.
     if (!isPengajar) {
       return santriAktif;
     }
 
-    // Buat daftar ID kelas yang diampu pengajar.
+    // Pengajar hanya mendapatkan santri dari kelasnya.
     const idKelasDiizinkan = new Set(
       kelasUntukDitampilkan.map((kelas) =>
         String(kelas.id)
       )
     );
 
-    // Pengajar hanya mendapatkan santri dari kelasnya.
     return santriAktif.filter((santri) => {
       const idKelasSantri =
         ambilIdKelasSantri(santri);
@@ -251,11 +377,15 @@ export default function ProgresBelajar({
         String(idKelasSantri)
       );
     });
-  }, [dataSantri, isPengajar, kelasUntukDitampilkan]);
+  }, [
+    dataSantri,
+    isPengajar,
+    kelasUntukDitampilkan,
+  ]);
 
-  // ==============================
+  // ==================================================
   // TAHUN AJARAN TERSEDIA
-  // ==============================
+  // ==================================================
 
   const tahunAjaranTersedia = useMemo(() => {
     const tahunAjaran = new Set([
@@ -283,9 +413,9 @@ export default function ProgresBelajar({
       .sort((a, b) => b.localeCompare(a));
   }, [periodeSekarang, progres]);
 
-  // ==============================
-  // UBAH PERIODE
-  // ==============================
+  // ==================================================
+  // UBAH PERIODE AKADEMIK
+  // ==================================================
 
   const ubahPeriode = (key, value) => {
     const params = new URLSearchParams(searchParams);
@@ -307,9 +437,9 @@ export default function ProgresBelajar({
     setSearchParams(params, { replace: true });
   };
 
-  // ==============================
-  // FILTER PERIODE PROGRES
-  // ==============================
+  // ==================================================
+  // FILTER PROGRES BERDASARKAN PERIODE
+  // ==================================================
 
   const progresDalamPeriode = (item) => {
     if (!tahunAjaranTerpilih || !semesterTerpilih) {
@@ -334,63 +464,60 @@ export default function ProgresBelajar({
     );
   };
 
-  // Periksa apakah periode terpilih memiliki data progres.
-  const adaProgresPadaPeriode = useMemo(() => {
-    return progres.some((item) =>
-      progresDalamPeriode(item)
-    );
-  }, [
-    progres,
-    tahunAjaranTerpilih,
-    semesterTerpilih,
-  ]);
-
-  // ==============================
+  // ==================================================
   // FILTER DATA SANTRI
-  // ==============================
+  // ==================================================
 
   const dataTampil = useMemo(() => {
-    // Jika periode tidak memiliki progres,
-    // kosongkan daftar santri.
-    if (!adaProgresPadaPeriode) {
-      return [];
-    }
-
     const cari = keyword.toLowerCase().trim();
 
     return santriUntukProgres.filter((santri) => {
+      // Pencarian nama dan NIS.
       const namaSantri = String(
         santri.nama ?? ""
       ).toLowerCase();
 
       const nisSantri = String(
-        santri.id ?? ""
+        santri.nis ?? santri.id ?? ""
       ).toLowerCase();
 
       const cocokPencarian =
         namaSantri.includes(cari) ||
         nisSantri.includes(cari);
 
-      const idKelasSantri =
-        ambilIdKelasSantri(santri);
+      // Filter cabang hanya untuk Admin.
+      const cocokFilterCabang = isPengajar
+        ? true
+        : cocokCabangSantri(
+            santri,
+            filterCabang,
+            indeksCabangSantri
+          );
 
+      // Filter kelas untuk Admin dan Pengajar.
       const cocokFilterKelas =
         filterKelas === "Semua" ||
-        String(idKelasSantri) ===
+        String(ambilIdKelasSantri(santri)) ===
           String(filterKelas);
 
-      return cocokPencarian && cocokFilterKelas;
+      return (
+        cocokPencarian &&
+        cocokFilterCabang &&
+        cocokFilterKelas
+      );
     });
   }, [
     santriUntukProgres,
     keyword,
+    isPengajar,
+    filterCabang,
     filterKelas,
-    adaProgresPadaPeriode,
+    indeksCabangSantri,
   ]);
 
-  // ==============================
+  // ==================================================
   // TAMPILAN
-  // ==============================
+  // ==================================================
 
   return (
     <Layout
@@ -553,129 +680,236 @@ export default function ProgresBelajar({
             }}
           >
             <Stack spacing={2}>
-              {/* FILTER KELAS */}
+              {/* FILTER CABANG ADMIN */}
 
-              <Box>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    fontWeight: 700,
-                    color: "text.secondary",
-                    display: "block",
-                    mb: 0.75,
-                  }}
-                >
-                  Filter Kelas
-                </Typography>
+              {!isPengajar && (
+                <Box>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      fontWeight: 700,
+                      color: "text.secondary",
+                      display: "block",
+                      mb: 0.75,
+                    }}
+                  >
+                    Filter Cabang
+                  </Typography>
 
-                <Box
-                  sx={{
-                    display: "grid",
-                    gridTemplateColumns: {
-                      xs: "repeat(2, minmax(0, 1fr))",
-                      sm: "repeat(auto-fit, minmax(150px, 1fr))",
-                    },
-                    gap: 1,
-                    p: 0.75,
-                    borderRadius: "12px",
-                    backgroundColor: "#F4F7F3",
-                    border: "1px solid #E5ECE4",
-                  }}
-                  role="group"
-                  aria-label="Filter kelas"
-                >
-                  {[
-                    {
-                      id: "Semua",
-                      label: "Semua Kelas",
-                    },
-                    ...opsiKelasUntukDitampilkan.map(
-                      (kelas) => ({
-                        id: kelas.value,
-                        label: kelas.label,
-                      })
-                    ),
-                  ].map((kelas) => {
-                    const active =
-                      String(filterKelas) ===
-                      String(kelas.id);
+                  <Box
+                    sx={{
+                      display: "grid",
+                      gridTemplateColumns: {
+                        xs: "repeat(2, minmax(0, 1fr))",
+                        sm: "repeat(auto-fit, minmax(150px, 1fr))",
+                      },
+                      gap: 1,
+                      p: 0.75,
+                      borderRadius: "12px",
+                      backgroundColor: "#F4F7F3",
+                      border: "1px solid #E5ECE4",
+                    }}
+                    role="group"
+                    aria-label="Filter cabang"
+                  >
+                    {opsiCabangUntukDitampilkan.map(
+                      (cabang) => {
+                        const active =
+                          String(filterCabang) ===
+                          String(cabang.value);
 
-                    return (
-                      <Button
-                        key={kelas.id}
-                        onClick={() =>
-                          setFilterKelas(kelas.id)
-                        }
-                        disabled={
-                          kelasLoading ||
-                          Boolean(kelasError)
-                        }
-                        aria-pressed={active}
-                        sx={{
-                          minHeight: 40,
-                          px: 1.5,
-                          borderRadius: "9px",
-                          fontWeight: 700,
-                          fontSize: "0.82rem",
-                          textTransform: "none",
-                          justifyContent: "center",
-                          backgroundColor: active
-                            ? "primary.main"
-                            : "#FFFFFF",
-                          color: active
-                            ? "primary.contrastText"
-                            : "text.primary",
-                          border: "1px solid",
-                          borderColor: active
-                            ? "primary.main"
-                            : "#E2EAE1",
-                          boxShadow: "none",
-                          "&:hover": {
-                            backgroundColor: active
-                              ? "primary.dark"
-                              : "#F8FAF8",
-                            borderColor: active
-                              ? "primary.dark"
-                              : "#C5D8C7",
-                            boxShadow: "none",
-                            transform: "none",
-                          },
-                        }}
-                      >
-                        {kelas.label}
-                      </Button>
-                    );
-                  })}
-
-                  {!kelasLoading &&
-                    !kelasError &&
-                    opsiKelasUntukDitampilkan.length === 0 && (
-                      <Typography
-                        variant="body2"
-                        color="text.secondary"
-                        sx={{
-                          gridColumn: "1 / -1",
-                          textAlign: "center",
-                          py: 1.5,
-                        }}
-                      >
-                        {isPengajar
-                          ? "Belum ada kelas yang diampu."
-                          : "Belum ada data kelas."}
-                      </Typography>
+                        return (
+                          <Button
+                            key={cabang.value}
+                            onClick={() => {
+                              setFilterCabang(cabang.value);
+                              setFilterKelas("Semua");
+                            }}
+                            disabled={santriLoading}
+                            aria-pressed={active}
+                            sx={{
+                              minHeight: 40,
+                              px: 1.5,
+                              borderRadius: "9px",
+                              fontWeight: 700,
+                              fontSize: "0.82rem",
+                              textTransform: "none",
+                              justifyContent: "center",
+                              backgroundColor: active
+                                ? "primary.main"
+                                : "#FFFFFF",
+                              color: active
+                                ? "primary.contrastText"
+                                : "text.primary",
+                              border: "1px solid",
+                              borderColor: active
+                                ? "primary.main"
+                                : "#E2EAE1",
+                              boxShadow: "none",
+                              "&:hover": {
+                                backgroundColor: active
+                                  ? "primary.dark"
+                                  : "#F8FAF8",
+                                borderColor: active
+                                  ? "primary.dark"
+                                  : "#C5D8C7",
+                                boxShadow: "none",
+                                transform: "none",
+                              },
+                            }}
+                          >
+                            {cabang.label}
+                          </Button>
+                        );
+                      }
                     )}
-                </Box>
-              </Box>
 
-              {/* TAHUN AJARAN, SEMESTER, PENCARIAN */}
+                    {!santriLoading &&
+                      !santriError &&
+                      dataCabang.length === 0 && (
+                        <Typography
+                          variant="body2"
+                          color="text.secondary"
+                          sx={{
+                            gridColumn: "1 / -1",
+                            textAlign: "center",
+                            py: 1.5,
+                          }}
+                        >
+                          Belum ada data cabang.
+                        </Typography>
+                      )}
+                  </Box>
+                </Box>
+              )}
+
+              {/* FILTER KELAS PENGAJAR - TOMBOL */}
+
+              {isPengajar && (
+                <Box>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      fontWeight: 700,
+                      color: "text.secondary",
+                      display: "block",
+                      mb: 0.75,
+                    }}
+                  >
+                    Filter Kelas
+                  </Typography>
+
+                  <Box
+                    sx={{
+                      display: "grid",
+                      gridTemplateColumns: {
+                        xs: "repeat(2, minmax(0, 1fr))",
+                        sm: "repeat(auto-fit, minmax(150px, 1fr))",
+                      },
+                      gap: 1,
+                      p: 0.75,
+                      borderRadius: "12px",
+                      backgroundColor: "#F4F7F3",
+                      border: "1px solid #E5ECE4",
+                    }}
+                    role="group"
+                    aria-label="Filter kelas"
+                  >
+                    {[
+                      {
+                        id: "Semua",
+                        label: "Semua Kelas",
+                      },
+                      ...opsiKelasUntukDitampilkan.map(
+                        (kelas) => ({
+                          id: kelas.value,
+                          label: kelas.label,
+                        })
+                      ),
+                    ].map((kelas) => {
+                      const active =
+                        String(filterKelas) ===
+                        String(kelas.id);
+
+                      return (
+                        <Button
+                          key={kelas.id}
+                          onClick={() =>
+                            setFilterKelas(kelas.id)
+                          }
+                          disabled={
+                            kelasLoading ||
+                            Boolean(kelasError)
+                          }
+                          aria-pressed={active}
+                          sx={{
+                            minHeight: 40,
+                            px: 1.5,
+                            borderRadius: "9px",
+                            fontWeight: 700,
+                            fontSize: "0.82rem",
+                            textTransform: "none",
+                            justifyContent: "center",
+                            backgroundColor: active
+                              ? "primary.main"
+                              : "#FFFFFF",
+                            color: active
+                              ? "primary.contrastText"
+                              : "text.primary",
+                            border: "1px solid",
+                            borderColor: active
+                              ? "primary.main"
+                              : "#E2EAE1",
+                            boxShadow: "none",
+                            "&:hover": {
+                              backgroundColor: active
+                                ? "primary.dark"
+                                : "#F8FAF8",
+                              borderColor: active
+                                ? "primary.dark"
+                                : "#C5D8C7",
+                              boxShadow: "none",
+                              transform: "none",
+                            },
+                          }}
+                        >
+                          {kelas.label}
+                        </Button>
+                      );
+                    })}
+
+                    {!kelasLoading &&
+                      !kelasError &&
+                      opsiKelasUntukDitampilkan.length === 0 && (
+                        <Typography
+                          variant="body2"
+                          color="text.secondary"
+                          sx={{
+                            gridColumn: "1 / -1",
+                            textAlign: "center",
+                            py: 1.5,
+                          }}
+                        >
+                          Belum ada kelas yang diampu.
+                        </Typography>
+                      )}
+                  </Box>
+                </Box>
+              )}
+
+              {/* PERIODE AKADEMIK DAN PENCARIAN */}
 
               <Box
                 sx={{
                   display: "grid",
                   gridTemplateColumns: {
                     xs: "minmax(0, 1fr)",
-                    md: "repeat(2, minmax(0, 1fr))",
-                    lg: "repeat(3, minmax(0, 1fr))",
+                    md: isPengajar
+                      ? "repeat(2, minmax(0, 1fr))"
+                      : "repeat(2, minmax(0, 1fr))",
+                    lg: isPengajar
+                      ? "repeat(3, minmax(0, 1fr))"
+                      : "repeat(4, minmax(0, 1fr))",
                   },
                   gap: 2,
                 }}
@@ -738,6 +972,47 @@ export default function ProgresBelajar({
                     Genap
                   </MenuItem>
                 </TextField>
+
+                {!isPengajar && (
+                  <TextField
+                    select
+                    size="small"
+                    label="Filter Kelas"
+                    value={filterKelas}
+                    onChange={(e) =>
+                      setFilterKelas(e.target.value)
+                    }
+                    disabled={
+                      kelasLoading ||
+                      Boolean(kelasError) ||
+                      opsiKelasUntukDitampilkan.length === 0
+                    }
+                    sx={{
+                      width: "100%",
+                      minWidth: 0,
+                    }}
+                    helperText={
+                      !kelasLoading &&
+                      !kelasError &&
+                      opsiKelasUntukDitampilkan.length === 0
+                        ? "Belum ada kelas pada cabang yang dipilih."
+                        : ""
+                    }
+                  >
+                    <MenuItem value="Semua">
+                      Semua Kelas
+                    </MenuItem>
+
+                    {opsiKelasUntukDitampilkan.map((kelas) => (
+                      <MenuItem
+                        key={kelas.value}
+                        value={kelas.value}
+                      >
+                        {kelas.label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
 
                 <TextField
                   size="small"
@@ -1017,13 +1292,11 @@ export default function ProgresBelajar({
                       kelasError ||
                       progresError
                         ? "Data belum dapat dimuat."
-                        : !adaProgresPadaPeriode
-                          ? "Belum ada data progres pada tahun ajaran dan semester ini."
-                          : santriUntukProgres.length
-                            ? "Santri tidak ditemukan."
-                            : dataSantri.length
-                              ? "Belum ada santri untuk progres. Santri berstatus Waiting List tidak masuk daftar."
-                              : "Belum ada data santri."}
+                        : santriUntukProgres.length
+                          ? "Santri tidak ditemukan."
+                          : dataSantri.length
+                            ? "Belum ada santri untuk progres. Santri berstatus Waiting List tidak masuk daftar."
+                            : "Belum ada data santri."}
                     </TableCell>
                   </TableRow>
                 )}

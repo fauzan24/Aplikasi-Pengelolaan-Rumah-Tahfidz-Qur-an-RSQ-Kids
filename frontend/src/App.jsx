@@ -32,6 +32,7 @@ import LayoutAdmin from "./components/admin/LayoutAdmin";
 // PENGAJAR
 import DashboardPengajar from "./pages/pengajar/DashboardPengajar";
 import KelasDiampu from "./pages/pengajar/KelasDiampu";
+import AbsensiPengajar from "./pages/pengajar/AbsensiPengajar";
 import InputNilai from "./pages/pengajar/InputNilai";
 import ProgresBelajar from "./pages/pengajar/ProgresBelajar";
 import DetailProgresBelajar from "./pages/pengajar/DetailProgresBelajar";
@@ -73,6 +74,7 @@ const ruteMenu = {
   pengajar: {
     Dashboard: "/pengajar/dashboard",
     "Kelas Diampu": "/pengajar/kelas-diampu",
+    Absensi: "/pengajar/absensi",
     "Input Nilai": "/pengajar/input-nilai",
     "Progres Belajar": "/pengajar/progres-belajar",
     "Raport Santri": "/pengajar/raport-santri",
@@ -109,49 +111,49 @@ function RequireRole({ pengguna, role }) {
 
 function App() {
   // DATA PENGGUNA
-const [pengguna, setPengguna] = useState(() => {
-  try {
-    const dataTersimpan =
-      localStorage.getItem("pengguna") ||
-      sessionStorage.getItem("pengguna");
+  const [pengguna, setPengguna] = useState(() => {
+    try {
+      const dataTersimpan =
+        localStorage.getItem("pengguna") ||
+        sessionStorage.getItem("pengguna");
 
-    return dataTersimpan ? JSON.parse(dataTersimpan) : null;
-  } catch {
-    return null;
-  }
-});
+      return dataTersimpan ? JSON.parse(dataTersimpan) : null;
+    } catch {
+      return null;
+    }
+  });
 
   const navigate = useNavigate();
 
-// LOGIN
-const handleLogin = (akun) => {
-  const tokenTersimpan = localStorage.getItem("token");
+  // LOGIN
+  const handleLogin = (akun) => {
+    const tokenTersimpan = localStorage.getItem("token");
 
-  if (tokenTersimpan) {
-    localStorage.setItem("pengguna", JSON.stringify(akun));
-    sessionStorage.removeItem("pengguna");
-  } else {
-    sessionStorage.setItem("pengguna", JSON.stringify(akun));
+    if (tokenTersimpan) {
+      localStorage.setItem("pengguna", JSON.stringify(akun));
+      sessionStorage.removeItem("pengguna");
+    } else {
+      sessionStorage.setItem("pengguna", JSON.stringify(akun));
+      localStorage.removeItem("pengguna");
+    }
+
+    setPengguna(akun);
+
+    navigate(halamanAwal[akun.role] ?? "/login", {
+      replace: true,
+    });
+  };
+
+  // LOGOUT
+  const handleLogout = () => {
+    localStorage.removeItem("token");
     localStorage.removeItem("pengguna");
-  }
+    sessionStorage.removeItem("token");
+    sessionStorage.removeItem("pengguna");
 
-  setPengguna(akun);
-
-  navigate(halamanAwal[akun.role] ?? "/login", {
-    replace: true,
-  });
-};
-
-// LOGOUT
-const handleLogout = () => {
-  localStorage.removeItem("token");
-  localStorage.removeItem("pengguna");
-  sessionStorage.removeItem("token");
-  sessionStorage.removeItem("pengguna");
-
-  setPengguna(null);
-  navigate("/login", { replace: true });
-};
+    setPengguna(null);
+    navigate("/login", { replace: true });
+  };
 
   // NAVIGASI MENU
   const handleMenuNavigate = (label) => {
@@ -198,13 +200,41 @@ const handleLogout = () => {
         >
           <Route index element={<Navigate to="dashboard" replace />} />
 
-          <Route path="dashboard" element={<DashboardAdmin {...pageProps} />} />
-          <Route path="absensi" element={<AbsensiSantri {...pageProps} />} />
-          <Route path="data-santri" element={<DataSantri {...pageProps} />} />
-          <Route path="kelola-cabang" element={<KelolaCabang {...pageProps} />} />
-          <Route path="kelola-cabang/:cabangId" element={<DaftarKelas {...pageProps} />} />
-          <Route path="data-pengajar" element={<DataPengajar {...pageProps} />} />
-          <Route path="daftar-kelas" element={<DaftarKelas {...pageProps} />} />
+          <Route
+            path="dashboard"
+            element={<DashboardAdmin {...pageProps} />}
+          />
+
+          <Route
+            path="absensi"
+            element={<AbsensiSantri {...pageProps} />}
+          />
+
+          <Route
+            path="data-santri"
+            element={<DataSantri {...pageProps} />}
+          />
+
+          <Route
+            path="kelola-cabang"
+            element={<KelolaCabang {...pageProps} />}
+          />
+
+          <Route
+            path="kelola-cabang/:cabangId"
+            element={<DaftarKelas {...pageProps} />}
+          />
+
+          <Route
+            path="data-pengajar"
+            element={<DataPengajar {...pageProps} />}
+          />
+
+          <Route
+            path="daftar-kelas"
+            element={<DaftarKelas {...pageProps} />}
+          />
+
           <Route
             path="input-nilai"
             element={<InputNilai {...pageProps} Layout={LayoutAdmin} />}
@@ -228,15 +258,39 @@ const handleLogout = () => {
 
             <Route
               path=":santriId"
-              element={<DetailProgresBelajar {...pageProps} Layout={LayoutAdmin} />}
+              element={
+                <DetailProgresBelajar
+                  {...pageProps}
+                  Layout={LayoutAdmin}
+                />
+              }
             />
           </Route>
 
-          <Route path="pembayaran-spp" element={<PembayaranSPP {...pageProps} />} />
-          <Route path="pembayaran-spp/:santriId" element={<PembayaranSPP {...pageProps} />} />
-          <Route path="raport" element={<RaportAdmin {...pageProps} />} />
-          <Route path="profil" element={<ProfilAdmin {...pageProps} />} />
-          <Route path="pengaturan" element={<PengaturanAkademik {...pageProps} />} />
+          <Route
+            path="pembayaran-spp"
+            element={<PembayaranSPP {...pageProps} />}
+          />
+
+          <Route
+            path="pembayaran-spp/:santriId"
+            element={<PembayaranSPP {...pageProps} />}
+          />
+
+          <Route
+            path="raport"
+            element={<RaportAdmin {...pageProps} />}
+          />
+
+          <Route
+            path="profil"
+            element={<ProfilAdmin {...pageProps} />}
+          />
+
+          <Route
+            path="pengaturan"
+            element={<PengaturanAkademik {...pageProps} />}
+          />
         </Route>
 
         {/* PENGAJAR */}
@@ -246,9 +300,26 @@ const handleLogout = () => {
         >
           <Route index element={<Navigate to="dashboard" replace />} />
 
-          <Route path="dashboard" element={<DashboardPengajar {...pageProps} />} />
-          <Route path="kelas-diampu" element={<KelasDiampu {...pageProps} />} />
-          <Route path="input-nilai" element={<InputNilai {...pageProps} />} />
+          <Route
+            path="dashboard"
+            element={<DashboardPengajar {...pageProps} />}
+          />
+
+          <Route
+            path="kelas-diampu"
+            element={<KelasDiampu {...pageProps} />}
+          />
+
+          {/* ABSENSI PENGAJAR */}
+          <Route
+            path="absensi"
+            element={<AbsensiPengajar {...pageProps} />}
+          />
+
+          <Route
+            path="input-nilai"
+            element={<InputNilai {...pageProps} />}
+          />
 
           <Route path="progres-belajar">
             <Route
@@ -271,8 +342,15 @@ const handleLogout = () => {
             />
           </Route>
 
-          <Route path="raport-santri" element={<RaportPengajar {...pageProps} />} />
-          <Route path="profil" element={<ProfilPengajar {...pageProps} />} />
+          <Route
+            path="raport-santri"
+            element={<RaportPengajar {...pageProps} />}
+          />
+
+          <Route
+            path="profil"
+            element={<ProfilPengajar {...pageProps} />}
+          />
         </Route>
 
         {/* WALI SANTRI */}
@@ -282,11 +360,30 @@ const handleLogout = () => {
         >
           <Route index element={<Navigate to="dashboard" replace />} />
 
-          <Route path="dashboard" element={<DashboardWalisantri {...pageProps} />} />
-          <Route path="pendaftaran" element={<PendaftaranWalisantri {...pageProps} />} />
-          <Route path="progres-belajar" element={<ProgresBelajarWalisantri {...pageProps} />} />
-          <Route path="pembayaran-spp" element={<PembayaranSPPWalisantri {...pageProps} />} />
-          <Route path="raport" element={<RaportWalisantri {...pageProps} />} />
+          <Route
+            path="dashboard"
+            element={<DashboardWalisantri {...pageProps} />}
+          />
+
+          <Route
+            path="pendaftaran"
+            element={<PendaftaranWalisantri {...pageProps} />}
+          />
+
+          <Route
+            path="progres-belajar"
+            element={<ProgresBelajarWalisantri {...pageProps} />}
+          />
+
+          <Route
+            path="pembayaran-spp"
+            element={<PembayaranSPPWalisantri {...pageProps} />}
+          />
+
+          <Route
+            path="raport"
+            element={<RaportWalisantri {...pageProps} />}
+          />
 
           {/* PROFIL WALI SANTRI */}
           <Route
