@@ -49,7 +49,10 @@ import { useCabangSantri } from "../../hooks/useCabangSantri";
 import { useKelasCabang } from "../../hooks/useKelasCabang";
 import { gabungkanNilaiSantri } from "../../utils/nilaiRoster";
 import { cocokKelasSantri } from "../../utils/kelasFilter";
-import { SEMUA_CABANG } from "../../utils/cabangFilter";
+import {
+  SEMUA_CABANG,
+  cocokCabangSantri,
+} from "../../utils/cabangFilter";
 
 // =====================================================
 // ASPEK PENILAIAN
@@ -222,22 +225,18 @@ const nilaiUntukApi = (item) => {
   return nilai;
 };
 
-// Mengambil ID kelas dari beberapa kemungkinan nama properti.
 const ambilIdKelas = (kelas) =>
   kelas?.id ?? kelas?.kelasId ?? kelas?.kelas_id;
 
-// Mengambil ID pengajar dari beberapa kemungkinan nama properti.
 const ambilIdPengajar = (kelas) =>
   kelas?.pengajarId ?? kelas?.pengajar_id;
 
-// Mengambil nama kelas.
 const ambilNamaKelas = (kelas) =>
   kelas?.nama ??
   kelas?.namaKelas ??
   kelas?.nama_kelas ??
   `Kelas ${ambilIdKelas(kelas)}`;
 
-// Mengambil waktu kelas.
 const ambilWaktuKelas = (kelas) =>
   kelas?.waktu ?? kelas?.jamKelas ?? kelas?.jam_kelas ?? "";
 
@@ -269,41 +268,62 @@ export default function InputNilai({
   const [tahunAjaranPilihan, setTahunAjaranPilihan] = useState("");
   const [semesterPilihan, setSemesterPilihan] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [cabangTerpilih, setCabangTerpilih] = useState(SEMUA_CABANG);
+
+  const isPengajar = pengguna?.role === "pengajar";
 
   // =====================================================
-  // MENGAMBIL DATA SANTRI
+  // DATA CABANG DAN SANTRI
   // =====================================================
 
   const {
+    dataCabang,
     dataSantri,
+    indeksCabangSantri,
     loading: santriLoading,
     error: santriError,
     muatUlang: muatUlangCabangSantri,
   } = useCabangSantri();
 
   // =====================================================
-  // MENGAMBIL DATA KELAS
+  // DATA KELAS
   // =====================================================
 
   const {
     dataKelas,
+    kelasTersedia,
     filterKelas,
     setFilterKelas,
     loading: kelasLoading,
     error: kelasError,
     muatUlang: muatUlangKelas,
-  } = useKelasCabang(SEMUA_CABANG);
+  } = useKelasCabang(
+    isPengajar ? SEMUA_CABANG : cabangTerpilih
+  );
 
   // =====================================================
-  // FILTER KELAS BERDASARKAN PENGAJAR LOGIN
+  // FILTER CABANG
   // =====================================================
 
-  const isPengajar = pengguna?.role === "pengajar";
+  const opsiCabang = useMemo(() => {
+    return dataCabang
+      .map((cabang) => ({
+        value: String(cabang.id ?? cabang.cabangId ?? cabang.cabang_id),
+        label:
+          cabang.nama ??
+          cabang.namaCabang ??
+          cabang.nama_cabang,
+      }))
+      .filter((cabang) => cabang.value !== "undefined" && cabang.label);
+  }, [dataCabang]);
+
+  // =====================================================
+  // FILTER KELAS BERDASARKAN PENGAJAR
+  // =====================================================
 
   const idPengajarLogin =
     pengguna?.pengajarId ?? pengguna?.pengajar_id;
 
-  // Ambil kelas yang diampu pengajar.
   const kelasPengajar = useMemo(() => {
     if (!isPengajar || idPengajarLogin == null) {
       return [];
@@ -319,7 +339,6 @@ export default function InputNilai({
     });
   }, [dataKelas, idPengajarLogin, isPengajar]);
 
-  // Kumpulan ID kelas yang diampu pengajar.
   const idKelasPengajar = useMemo(
     () =>
       new Set(
@@ -331,11 +350,10 @@ export default function InputNilai({
     [kelasPengajar]
   );
 
-  // Normalisasi seluruh data kelas.
-  // Tidak menggunakan opsiFilterKelas karena opsi tersebut
-  // menghasilkan filter berdasarkan waktu ketika cabang = Semua.
   const kelasUntukDitampilkan = useMemo(() => {
-    const kelasNormal = dataKelas
+    const sumberKelas = isPengajar ? dataKelas : kelasTersedia;
+
+    const kelasNormal = sumberKelas
       .filter((kelas) => ambilIdKelas(kelas) != null)
       .map((kelas) => ({
         ...kelas,
@@ -351,16 +369,59 @@ export default function InputNilai({
     }
 
     return kelasNormal;
-  }, [dataKelas, isPengajar, idKelasPengajar]);
+  }, [
+    dataKelas,
+    kelasTersedia,
+    isPengajar,
+    idKelasPengajar,
+  ]);
 
-  // Opsi kotak kelas menggunakan ID kelas.
+  // =====================================================
+  // OPSI KELAS + NAMA CABANG
+  // =====================================================
+
   const opsiKelasUntukDitampilkan = useMemo(
     () =>
-      kelasUntukDitampilkan.map((kelas) => ({
-        value: String(kelas.id),
-        label: kelas.nama,
-      })),
-    [kelasUntukDitampilkan]
+      kelasUntukDitampilkan.map((kelas) => {
+        const idCabangKelas =
+          kelas.cabangId ??
+          kelas.cabang_id ??
+          kelas.cabang?.id;
+
+        const cabangDariDaftar = dataCabang.find(
+          (cabang) =>
+            String(cabang.id ?? cabang.cabangId ?? cabang.cabang_id) ===
+            String(idCabangKelas)
+        );
+
+        const namaCabang =
+          kelas.cabangNama ??
+          kelas.namaCabang ??
+          kelas.nama_cabang ??
+          kelas.cabang?.nama ??
+          cabangDariDaftar?.nama ??
+          cabangDariDaftar?.namaCabang ??
+          cabangDariDaftar?.nama_cabang ??
+          "";
+
+        const namaKelas = kelas.nama;
+
+        return {
+          value: String(kelas.id),
+          label:
+            !isPengajar &&
+            cabangTerpilih === SEMUA_CABANG &&
+            namaCabang
+              ? `${namaKelas} (${namaCabang})`
+              : namaKelas,
+        };
+      }),
+    [
+      kelasUntukDitampilkan,
+      dataCabang,
+      isPengajar,
+      cabangTerpilih,
+    ]
   );
 
   // =====================================================
@@ -536,6 +597,14 @@ export default function InputNilai({
         !isPengajar ||
         idKelasPengajar.has(String(item.kelasId));
 
+      const cocokCabang = isPengajar
+        ? true
+        : cocokCabangSantri(
+            item,
+            cabangTerpilih,
+            indeksCabangSantri
+          );
+
       const cocokPencarian =
         String(item.nama || "")
           .toLowerCase()
@@ -552,6 +621,7 @@ export default function InputNilai({
 
       return (
         cocokPengajar &&
+        cocokCabang &&
         cocokPencarian &&
         cocokKelas
       );
@@ -565,6 +635,8 @@ export default function InputNilai({
     kelasUntukDitampilkan,
     isPengajar,
     idKelasPengajar,
+    cabangTerpilih,
+    indeksCabangSantri,
   ]);
 
   // =====================================================
@@ -872,7 +944,7 @@ export default function InputNilai({
               </Alert>
             )}
 
-            {/* FILTER TAHUN, SEMESTER, PENCARIAN, DAN AKSI */}
+            {/* FILTER */}
             <Box
               sx={{
                 p: { xs: 2, sm: 2.75 },
@@ -880,14 +952,200 @@ export default function InputNilai({
               }}
             >
               <Stack spacing={2.5}>
+
+                {/* FILTER CABANG - ADMIN (TETAP DI ATAS) */}
+                {!isPengajar && (
+                  <Box>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        display: "block",
+                        fontWeight: 700,
+                        color: "text.secondary",
+                        mb: 1,
+                      }}
+                    >
+                      Filter Cabang
+                    </Typography>
+
+                    <Box
+                      sx={{
+                        display: "grid",
+                        gridTemplateColumns: {
+                          xs: "repeat(2, minmax(0, 1fr))",
+                          sm: "repeat(auto-fit, minmax(150px, 1fr))",
+                        },
+                        gap: 1,
+                        p: 0.75,
+                        borderRadius: "12px",
+                        backgroundColor: "#F4F7F3",
+                        border: "1px solid #E5ECE4",
+                      }}
+                      role="group"
+                      aria-label="Filter cabang"
+                    >
+                      {[
+                        {
+                          value: SEMUA_CABANG,
+                          label: "Semua Cabang",
+                        },
+                        ...opsiCabang,
+                      ].map((opsi) => {
+                        const active =
+                          String(cabangTerpilih) ===
+                          String(opsi.value);
+
+                        return (
+                          <Button
+                            key={opsi.value}
+                            onClick={() => {
+                              setCabangTerpilih(opsi.value);
+                              setFilterKelas("Semua");
+                            }}
+                            disabled={
+                              kelasLoading || Boolean(kelasError)
+                            }
+                            aria-pressed={active}
+                            sx={{
+                              minHeight: 42,
+                              px: 1.5,
+                              borderRadius: "9px",
+                              fontWeight: 700,
+                              fontSize: "0.82rem",
+                              textTransform: "none",
+                              backgroundColor: active
+                                ? "#5C7652"
+                                : "#FFFFFF",
+                              color: active
+                                ? "#FFFFFF"
+                                : "#344536",
+                              border: "1px solid",
+                              borderColor: active
+                                ? "#5C7652"
+                                : "#E2EAE1",
+                              boxShadow: "none",
+                              "&:hover": {
+                                backgroundColor: active
+                                  ? "#496141"
+                                  : "#F8FAF8",
+                                borderColor: "#5C7652",
+                                boxShadow: "none",
+                              },
+                            }}
+                          >
+                            {opsi.label}
+                          </Button>
+                        );
+                      })}
+                    </Box>
+                  </Box>
+                )}
+
+                {/* FILTER KELAS - KHUSUS PENGAJAR */}
+                {isPengajar && (
+                  <Box>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        display: "block",
+                        fontWeight: 700,
+                        color: "text.secondary",
+                        mb: 1,
+                      }}
+                    >
+                      Filter Kelas
+                    </Typography>
+
+                    <Box
+                      sx={{
+                        display: "grid",
+                        gridTemplateColumns: {
+                          xs: "repeat(2, minmax(0, 1fr))",
+                          sm: "repeat(auto-fit, minmax(150px, 1fr))",
+                        },
+                        gap: 1,
+                        p: 0.75,
+                        borderRadius: "12px",
+                        backgroundColor: "#F4F7F3",
+                        border: "1px solid #E5ECE4",
+                      }}
+                      role="group"
+                      aria-label="Filter kelas"
+                    >
+                      {[
+                        { value: "Semua", label: "Semua Kelas" },
+                        ...opsiKelasUntukDitampilkan,
+                      ].map((opsi) => {
+                        const active =
+                          String(filterKelas) === String(opsi.value);
+
+                        return (
+                          <Button
+                            key={opsi.value}
+                            onClick={() => setFilterKelas(opsi.value)}
+                            disabled={
+                              kelasLoading || Boolean(kelasError)
+                            }
+                            aria-pressed={active}
+                            sx={{
+                              minHeight: 42,
+                              px: 1.5,
+                              borderRadius: "9px",
+                              fontWeight: 700,
+                              fontSize: "0.82rem",
+                              textTransform: "none",
+                              backgroundColor: active
+                                ? "#5C7652"
+                                : "#FFFFFF",
+                              color: active
+                                ? "#FFFFFF"
+                                : "#344536",
+                              border: "1px solid",
+                              borderColor: active
+                                ? "#5C7652"
+                                : "#E2EAE1",
+                              boxShadow: "none",
+                              "&:hover": {
+                                backgroundColor: active
+                                  ? "#496141"
+                                  : "#F8FAF8",
+                                borderColor: "#5C7652",
+                                boxShadow: "none",
+                              },
+                            }}
+                          >
+                            {opsi.label}
+                          </Button>
+                        );
+                      })}
+                    </Box>
+
+                    {!opsiKelasUntukDitampilkan.length &&
+                      !kelasLoading && (
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ display: "block", mt: 1 }}
+                        >
+                          Belum ada kelas yang diampu.
+                        </Typography>
+                      )}
+                  </Box>
+                )}
+
+                {/* TAHUN, SEMESTER, FILTER KELAS, PENCARIAN, DAN AKSI */}
                 <Box
                   sx={{
                     display: "grid",
                     gridTemplateColumns: {
                       xs: "repeat(2, minmax(0, 1fr))",
-                      lg: "minmax(130px, 150px) minmax(120px, 140px) minmax(180px, 1fr) minmax(130px, max-content)",
+                      sm: "repeat(2, minmax(0, 1fr))",
+                      lg: isPengajar
+                        ? "minmax(130px, 150px) minmax(120px, 140px) minmax(180px, 1fr) max-content"
+                        : "minmax(130px, 150px) minmax(120px, 140px) minmax(150px, 180px) minmax(180px, 1fr) max-content",
                     },
                     gap: 1.5,
+                    alignItems: "center",
                   }}
                 >
                   {/* TAHUN AJARAN */}
@@ -936,6 +1194,43 @@ export default function InputNilai({
                     <MenuItem value="Ganjil">Ganjil</MenuItem>
                     <MenuItem value="Genap">Genap</MenuItem>
                   </TextField>
+
+                  {/* FILTER KELAS ADMIN */}
+                  {!isPengajar && (
+                    <TextField
+                      select
+                      fullWidth
+                      size="small"
+                      label="Filter Kelas"
+                      value={filterKelas}
+                      onChange={(event) =>
+                        setFilterKelas(event.target.value)
+                      }
+                      disabled={
+                        kelasLoading || Boolean(kelasError)
+                      }
+                      sx={{
+                        minWidth: 0,
+                        "& .MuiInputBase-root": {
+                          minHeight: 44,
+                          backgroundColor: "#FFFFFF",
+                        },
+                      }}
+                    >
+                      <MenuItem value="Semua">
+                        Semua Kelas
+                      </MenuItem>
+
+                      {opsiKelasUntukDitampilkan.map((opsi) => (
+                        <MenuItem
+                          key={opsi.value}
+                          value={opsi.value}
+                        >
+                          {opsi.label}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  )}
 
                   {/* PENCARIAN */}
                   <TextField
@@ -1062,101 +1357,6 @@ export default function InputNilai({
                   </Stack>
                 </Box>
 
-                {/* FILTER KELAS BERBENTUK KOTAK */}
-                <Box>
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      display: "block",
-                      fontWeight: 700,
-                      color: "text.secondary",
-                      mb: 1,
-                    }}
-                  >
-                    Filter Kelas
-                  </Typography>
-
-                  <Box
-                    sx={{
-                      display: "grid",
-                      gridTemplateColumns: {
-                        xs: "repeat(2, minmax(0, 1fr))",
-                        sm: "repeat(auto-fit, minmax(150px, 1fr))",
-                      },
-                      gap: 1,
-                      p: 0.75,
-                      borderRadius: "12px",
-                      backgroundColor: "#F4F7F3",
-                      border: "1px solid #E5ECE4",
-                    }}
-                    role="group"
-                    aria-label="Filter kelas"
-                  >
-                    {[
-                      {
-                        value: "Semua",
-                        label: "Semua Kelas",
-                      },
-                      ...opsiKelasUntukDitampilkan,
-                    ].map((opsi) => {
-                      const active =
-                        String(filterKelas) ===
-                        String(opsi.value);
-
-                      return (
-                        <Button
-                          key={opsi.value}
-                          onClick={() =>
-                            setFilterKelas(opsi.value)
-                          }
-                          disabled={kelasLoading || Boolean(kelasError)}
-                          aria-pressed={active}
-                          sx={{
-                            minHeight: 42,
-                            px: 1.5,
-                            borderRadius: "9px",
-                            fontWeight: 700,
-                            fontSize: "0.82rem",
-                            textTransform: "none",
-                            backgroundColor: active
-                              ? "#5C7652"
-                              : "#FFFFFF",
-                            color: active
-                              ? "#FFFFFF"
-                              : "#344536",
-                            border: "1px solid",
-                            borderColor: active
-                              ? "#5C7652"
-                              : "#E2EAE1",
-                            boxShadow: "none",
-                            "&:hover": {
-                              backgroundColor: active
-                                ? "#496141"
-                                : "#F8FAF8",
-                              borderColor: "#5C7652",
-                              boxShadow: "none",
-                            },
-                          }}
-                        >
-                          {opsi.label}
-                        </Button>
-                      );
-                    })}
-                  </Box>
-
-                  {!opsiKelasUntukDitampilkan.length &&
-                    !kelasLoading && (
-                      <Typography
-                        variant="caption"
-                        color="text.secondary"
-                        sx={{ display: "block", mt: 1 }}
-                      >
-                        {isPengajar
-                          ? "Belum ada kelas yang diampu."
-                          : "Belum ada kelas tersedia."}
-                      </Typography>
-                    )}
-                </Box>
               </Stack>
             </Box>
 
@@ -1548,8 +1748,7 @@ export default function InputNilai({
                                         },
                                         ...(jenisPerubahan && {
                                           "& .MuiOutlinedInput-root": {
-                                            backgroundColor:
-                                              "#FFFFFF",
+                                            backgroundColor: "#FFFFFF",
                                             "& fieldset": {
                                               borderColor:
                                                 warnaPerubahan.border,
@@ -1575,8 +1774,7 @@ export default function InputNilai({
                                             "Ditambahkan"
                                               ? "#DCFCE7"
                                               : "#FEF3C7",
-                                          color:
-                                            warnaPerubahan.color,
+                                          color: warnaPerubahan.color,
                                           fontWeight: 700,
                                         }}
                                       />

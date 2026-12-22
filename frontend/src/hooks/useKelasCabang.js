@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getKelas } from "../api/kelas";
 import {
@@ -12,6 +13,11 @@ export function useKelasCabang(cabangTerpilih) {
   const [filterKelas, setFilterKelas] = useState("Semua");
   const [ulangan, setUlangan] = useState(0);
 
+  // Reset pilihan kelas ketika cabang berubah
+  useEffect(() => {
+    setFilterKelas("Semua");
+  }, [cabangTerpilih]);
+
   useEffect(() => {
     const controller = new AbortController();
 
@@ -20,6 +26,7 @@ export function useKelasCabang(cabangTerpilih) {
         if (!Array.isArray(data)) {
           throw new Error("Respons daftar kelas tidak valid.");
         }
+
         setDataKelas(data);
         setError("");
       })
@@ -39,6 +46,7 @@ export function useKelasCabang(cabangTerpilih) {
     () => filterKelasByCabang(dataKelas, cabangTerpilih),
     [dataKelas, cabangTerpilih]
   );
+
   const opsiFilterKelas = useMemo(
     () => buatOpsiFilterKelas(dataKelas, cabangTerpilih),
     [dataKelas, cabangTerpilih]
