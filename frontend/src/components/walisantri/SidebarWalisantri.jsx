@@ -4,6 +4,7 @@ import {
   Close,
   DashboardOutlined,
   DescriptionOutlined,
+  EventNoteOutlined,
   MenuBook,
   PersonAddAlt1Outlined,
 } from "@mui/icons-material";
@@ -23,11 +24,36 @@ import { Link, NavLink } from "react-router-dom";
 import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 
 const menuWali = [
-  { label: "Beranda", to: "/walisantri/dashboard", icon: DashboardOutlined },
-  { label: "Pendaftaran Baru", to: "/walisantri/pendaftaran", icon: PersonAddAlt1Outlined },
-  { label: "Perkembangan Belajar", to: "/walisantri/progres-belajar", icon: AssessmentOutlined },
-  { label: "Pembayaran SPP", to: "/walisantri/pembayaran-spp", icon: AccountBalanceWalletOutlined },
-  { label: "Raport", to: "/walisantri/raport", icon: DescriptionOutlined },
+  {
+    label: "Beranda",
+    to: "/walisantri/dashboard",
+    icon: DashboardOutlined,
+  },
+  {
+    label: "Pendaftaran Baru",
+    to: "/walisantri/pendaftaran",
+    icon: PersonAddAlt1Outlined,
+  },
+  {
+    label: "Perkembangan Belajar",
+    to: "/walisantri/progres-belajar",
+    icon: AssessmentOutlined,
+  },
+  {
+    label: "Riwayat Absensi",
+    to: "/walisantri/riwayat-absensi",
+    icon: EventNoteOutlined,
+  },
+  {
+    label: "Pembayaran SPP",
+    to: "/walisantri/pembayaran-spp",
+    icon: AccountBalanceWalletOutlined,
+  },
+  {
+    label: "Raport",
+    to: "/walisantri/raport",
+    icon: DescriptionOutlined,
+  },
 ];
 
 const drawerWidth = 260;

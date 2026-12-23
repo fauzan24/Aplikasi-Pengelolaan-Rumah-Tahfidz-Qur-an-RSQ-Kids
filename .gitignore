@@ -4,3 +4,6 @@
 
 # Dependencies
 **/node_modules/
+
+# File upload bukti pembayaran
+server/uploads/
