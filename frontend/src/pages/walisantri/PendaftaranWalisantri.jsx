@@ -1,10 +1,13 @@
-import { useState } from "react";
+
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
 import {
   ArrowBack,
   CheckCircleRounded,
   SaveOutlined,
 } from "@mui/icons-material";
+
 import {
   Alert,
   Box,
@@ -12,21 +15,27 @@ import {
   Card,
   CardContent,
   Divider,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Select,
   Snackbar,
   Stack,
   TextField,
   Typography,
   useTheme,
 } from "@mui/material";
+
 import LayoutWalisantri from "../../components/walisantri/LayoutWalisantri";
 
-const STORAGE_KEY = "pendaftaranSantriBaru";
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 const dataKosong = {
   namaSantri: "",
   tempatLahir: "",
   tanggalLahir: "",
   sekolah: "",
+  cabangId: "",
   namaAyah: "",
   namaIbu: "",
   nomorHandphone: "",
@@ -47,7 +56,11 @@ const kolomWali = [
     name: "nomorHandphone",
     label: "Nomor Handphone",
     type: "tel",
-    inputProps: { inputMode: "tel", minLength: 8, maxLength: 20 },
+    inputProps: {
+      inputMode: "tel",
+      minLength: 8,
+      maxLength: 20,
+    },
   },
   {
     name: "alamatTempatTinggal",
@@ -60,56 +73,175 @@ const kolomWali = [
 export default function PendaftaranWalisantri({ pengguna, onLogout }) {
   const theme = useTheme();
   const navigate = useNavigate();
+
   const [formData, setFormData] = useState(dataKosong);
+  const [daftarCabang, setDaftarCabang] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [loadingCabang, setLoadingCabang] = useState(true);
+  const [errorCabang, setErrorCabang] = useState("");
+
   const [notifikasi, setNotifikasi] = useState({
     open: false,
     severity: "success",
     message: "",
   });
 
-  const handleChange = (event) => {
-    const { name, value } = event.target;
-    setFormData((dataSebelumnya) => ({ ...dataSebelumnya, [name]: value }));
+  const ambilToken = () =>
+    localStorage.getItem("token") ||
+    sessionStorage.getItem("token") ||
+    localStorage.getItem("accessToken");
+
+  const tampilkanNotifikasi = (severity, message) => {
+    setNotifikasi({
+      open: true,
+      severity,
+      message,
+    });
   };
 
-  const handleSubmit = (event) => {
-    event.preventDefault();
+  const ambilCabang = useCallback(async () => {
+    setLoadingCabang(true);
+    setErrorCabang("");
 
     try {
-      const tersimpan = localStorage.getItem(STORAGE_KEY);
-      const daftarPendaftaran = tersimpan ? JSON.parse(tersimpan) : [];
+      const token = ambilToken();
 
-      if (!Array.isArray(daftarPendaftaran)) {
-        throw new Error("Format data pendaftaran tidak valid.");
+      if (!token) {
+        throw new Error("Sesi login tidak ditemukan. Silakan login kembali.");
       }
 
-      const pendaftaran = {
-        ...formData,
-        id: `REG-${Date.now()}`,
-        tanggalDaftar: new Date().toISOString(),
-        status: "Menunggu",
-        idWali: pengguna?.id || null,
-      };
+      const response = await fetch(`${API_URL}/api/cabang`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify([...daftarPendaftaran, pendaftaran])
-      );
-      setFormData(dataKosong);
-      setNotifikasi({
-        open: true,
-        severity: "success",
-        message: "Data pendaftaran berhasil disimpan di perangkat ini.",
-      });
+      const hasil = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          hasil.error || hasil.message || "Gagal mengambil data cabang."
+        );
+      }
+
+      const data = Array.isArray(hasil)
+        ? hasil
+        : hasil.data || hasil.cabang || [];
+
+      setDaftarCabang(Array.isArray(data) ? data : []);
     } catch (error) {
-      setNotifikasi({
-        open: true,
-        severity: "error",
-        message:
-          error instanceof Error
-            ? `Data pendaftaran gagal disimpan: ${error.message}`
-            : "Data pendaftaran gagal disimpan.",
+      console.error("Gagal mengambil cabang:", error);
+      setErrorCabang(error.message || "Gagal mengambil data cabang.");
+    } finally {
+      setLoadingCabang(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    ambilCabang();
+  }, [ambilCabang]);
+
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+
+    setFormData((dataSebelumnya) => ({
+      ...dataSebelumnya,
+      [name]: value,
+    }));
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    if (loading) return;
+
+    const semuaTerisi = Object.values(formData).every(
+      (value) => typeof value === "string" && value.trim() !== ""
+    );
+
+    if (!semuaTerisi) {
+      tampilkanNotifikasi(
+        "warning",
+        "Semua kolom wajib diisi sebelum mengirim pendaftaran."
+      );
+      return;
+    }
+
+    const cabangDipilih = daftarCabang.find(
+      (item) =>
+        String(item.id || item.cabang_id) === String(formData.cabangId)
+    );
+
+    if (!cabangDipilih) {
+      tampilkanNotifikasi(
+        "warning",
+        "Silakan pilih cabang Rumah Tahfidz terlebih dahulu."
+      );
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      const token = ambilToken();
+
+      if (!token) {
+        tampilkanNotifikasi(
+          "error",
+          "Sesi login tidak ditemukan. Silakan login kembali."
+        );
+        return;
+      }
+
+      const response = await fetch(`${API_URL}/api/pendaftaran-santri`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          namaSantri: formData.namaSantri.trim(),
+          tempatLahir: formData.tempatLahir.trim(),
+          tanggalLahir: formData.tanggalLahir,
+          sekolah: formData.sekolah.trim(),
+          cabangId: formData.cabangId,
+          namaCabang:
+            cabangDipilih.nama ||
+            cabangDipilih.nama_cabang ||
+            cabangDipilih.namaCabang ||
+            "",
+          namaAyah: formData.namaAyah.trim(),
+          namaIbu: formData.namaIbu.trim(),
+          nomorHandphone: formData.nomorHandphone.trim(),
+          alamatTempatTinggal: formData.alamatTempatTinggal.trim(),
+        }),
       });
+
+      const hasil = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          hasil.error || hasil.message || "Pendaftaran gagal dikirim."
+        );
+      }
+
+      setFormData(dataKosong);
+
+      tampilkanNotifikasi(
+        "success",
+        hasil.message ||
+          "Pendaftaran berhasil dikirim dan menunggu verifikasi Admin."
+      );
+    } catch (error) {
+      console.error("Gagal mengirim pendaftaran:", error);
+
+      tampilkanNotifikasi(
+        "error",
+        error.message || "Terjadi kesalahan saat mengirim pendaftaran."
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -125,8 +257,10 @@ export default function PendaftaranWalisantri({ pengguna, onLogout }) {
         required
         fullWidth
         size="small"
+        disabled={loading}
         slotProps={{
-          inputLabel: props.type === "date" ? { shrink: true } : undefined,
+          inputLabel:
+            props.type === "date" ? { shrink: true } : undefined,
           htmlInput: props.inputProps,
         }}
         multiline={props.multiline}
@@ -134,59 +268,129 @@ export default function PendaftaranWalisantri({ pengguna, onLogout }) {
       />
     ));
 
+  const getNamaCabang = (cabang) =>
+    cabang.nama ||
+    cabang.nama_cabang ||
+    cabang.namaCabang ||
+    "Cabang tanpa nama";
+
+  const getIdCabang = (cabang) =>
+    cabang.id || cabang.cabang_id;
+
   return (
     <LayoutWalisantri pengguna={pengguna} onLogout={onLogout}>
-      <Stack spacing={3} sx={{ width: "100%", maxWidth: 1050, mx: "auto", pb: 4 }}>
+      <Stack
+        spacing={3}
+        sx={{
+          width: "100%",
+          maxWidth: 1050,
+          mx: "auto",
+          pb: 4,
+        }}
+      >
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 800, mb: 0.5 }}>
             Form Pendaftaran Santri Baru
           </Typography>
+
           <Typography variant="body2" color="text.secondary">
             Lengkapi data santri dan wali santri untuk mengajukan pendaftaran.
           </Typography>
         </Box>
 
-        <Card sx={{ borderRadius: `${theme.shape.borderRadius + 8}px` }}>
-          <CardContent sx={{ p: { xs: 2.5, sm: 3.5 }, "&:last-child": { pb: { xs: 2.5, sm: 3.5 } } }}>
+        <Card
+          sx={{
+            borderRadius: `${theme.shape.borderRadius + 8}px`,
+          }}
+        >
+          <CardContent
+            sx={{
+              p: { xs: 2.5, sm: 3.5 },
+              "&:last-child": {
+                pb: { xs: 2.5, sm: 3.5 },
+              },
+            }}
+          >
             <Box component="form" onSubmit={handleSubmit}>
-              <Box
-                sx={{
-                  display: "grid",
-                  gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
-                  gap: { xs: 3, md: 4 },
-                }}
-              >
-                <Stack spacing={2.25}>
-                  <Typography variant="h6" component="h2">
-                    Data Santri
-                  </Typography>
-                  {renderFields(kolomSantri)}
-                </Stack>
+              <Stack spacing={2.25}>
+                <Typography variant="h6" component="h2" fontWeight={700}>
+                  Data Santri
+                </Typography>
 
-                <Box
-                  sx={{
-                    pl: { xs: 0, md: 4 },
-                    borderLeft: {
-                      xs: "none",
-                      md: `1px solid ${theme.palette.divider}`,
-                    },
-                    borderTop: {
-                      xs: `1px solid ${theme.palette.divider}`,
-                      md: "none",
-                    },
-                    pt: { xs: 3, md: 0 },
-                  }}
+                {renderFields(kolomSantri)}
+
+                {/* PILIH CABANG */}
+                <FormControl
+                  fullWidth
+                  size="small"
+                  required
+                  disabled={loading || loadingCabang}
                 >
-                  <Stack spacing={2.25}>
-                    <Typography variant="h6" component="h2">
-                      Data Wali Santri
-                    </Typography>
-                    {renderFields(kolomWali)}
-                  </Stack>
-                </Box>
-              </Box>
+                  <InputLabel id="cabang-label">
+                    Pilih Cabang Rumah Tahfidz
+                  </InputLabel>
+
+                  <Select
+                    labelId="cabang-label"
+                    name="cabangId"
+                    value={formData.cabangId}
+                    label="Pilih Cabang Rumah Tahfidz"
+                    onChange={handleChange}
+                  >
+                    {daftarCabang.map((cabang) => (
+                      <MenuItem
+                        key={getIdCabang(cabang)}
+                        value={String(getIdCabang(cabang))}
+                      >
+                        {getNamaCabang(cabang)}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+
+                {loadingCabang && (
+                  <Typography variant="caption" color="text.secondary">
+                    Memuat daftar cabang...
+                  </Typography>
+                )}
+
+                {errorCabang && (
+                  <Alert
+                    severity="error"
+                    action={
+                      <Button
+                        color="inherit"
+                        size="small"
+                        onClick={ambilCabang}
+                      >
+                        Coba Lagi
+                      </Button>
+                    }
+                  >
+                    {errorCabang}
+                  </Alert>
+                )}
+
+                {!loadingCabang &&
+                  !errorCabang &&
+                  daftarCabang.length === 0 && (
+                    <Alert severity="warning">
+                      Belum ada data cabang yang tersedia.
+                    </Alert>
+                  )}
+
+                <Divider sx={{ my: 1 }} />
+
+                {/* DATA WALI SANTRI */}
+                <Typography variant="h6" component="h2" fontWeight={700}>
+                  Data Wali Santri
+                </Typography>
+
+                {renderFields(kolomWali)}
+              </Stack>
 
               <Divider sx={{ my: 3 }} />
+
               <Stack
                 direction={{ xs: "column-reverse", sm: "row" }}
                 spacing={1.5}
@@ -196,17 +400,20 @@ export default function PendaftaranWalisantri({ pengguna, onLogout }) {
                   variant="outlined"
                   startIcon={<ArrowBack />}
                   onClick={() => navigate("/walisantri/dashboard")}
+                  disabled={loading}
                   sx={{ minWidth: 160 }}
                 >
                   Kembali
                 </Button>
+
                 <Button
                   type="submit"
                   variant="contained"
                   startIcon={<SaveOutlined />}
+                  disabled={loading || loadingCabang || daftarCabang.length === 0}
                   sx={{ minWidth: 190 }}
                 >
-                  Simpan Data Santri
+                  {loading ? "Menyimpan..." : "Simpan Data Santri"}
                 </Button>
               </Stack>
             </Box>
@@ -214,17 +421,35 @@ export default function PendaftaranWalisantri({ pengguna, onLogout }) {
         </Card>
       </Stack>
 
+      {/* NOTIFIKASI */}
       <Snackbar
         open={notifikasi.open}
         autoHideDuration={6000}
-        onClose={() => setNotifikasi((status) => ({ ...status, open: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        onClose={() =>
+          setNotifikasi((status) => ({
+            ...status,
+            open: false,
+          }))
+        }
+        anchorOrigin={{
+          vertical: "bottom",
+          horizontal: "right",
+        }}
       >
         <Alert
           severity={notifikasi.severity}
           variant="filled"
-          icon={notifikasi.severity === "success" ? <CheckCircleRounded /> : undefined}
-          onClose={() => setNotifikasi((status) => ({ ...status, open: false }))}
+          icon={
+            notifikasi.severity === "success" ? (
+              <CheckCircleRounded />
+            ) : undefined
+          }
+          onClose={() =>
+            setNotifikasi((status) => ({
+              ...status,
+              open: false,
+            }))
+          }
           sx={{ width: "100%" }}
         >
           {notifikasi.message}

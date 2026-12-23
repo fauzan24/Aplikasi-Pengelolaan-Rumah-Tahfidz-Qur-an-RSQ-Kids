@@ -12,7 +12,9 @@ import {
   EditOutlined,
   SettingsOutlined,
   HowToRegOutlined,
+  FactCheckOutlined,
 } from "@mui/icons-material";
+
 import {
   Box,
   Drawer,
@@ -26,6 +28,7 @@ import {
   useTheme,
   Chip,
 } from "@mui/material";
+
 import { Link, NavLink } from "react-router-dom";
 import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 
@@ -39,14 +42,22 @@ const menuAdmin = [
   { label: "Input Nilai", to: "/admin/input-nilai", icon: EditOutlined },
   { label: "Progres Belajar", to: "/admin/progres-belajar", icon: AssessmentOutlined },
   { label: "Pembayaran SPP", to: "/admin/pembayaran-spp", icon: CreditCardOutlined },
+  {
+    label: "Verifikasi Pembayaran SPP",
+    to: "/admin/verifikasi-pembayaran-spp",
+    icon: FactCheckOutlined,
+  },
   { label: "Raport", to: "/admin/raport", icon: DescriptionOutlined },
-  { label: "Pengaturan Tahun Ajaran", to: "/admin/pengaturan", icon: SettingsOutlined },
+  {
+    label: "Pengaturan Tahun Ajaran",
+    to: "/admin/pengaturan",
+    icon: SettingsOutlined,
+  },
 ];
 
 const drawerWidth = 260;
 
 export default function SidebarAdmin({ isOpen = false, onClose }) {
-  const theme = useTheme();
   const isMobile = useMediaQuery("(max-width:900px)");
   const { periode } = usePeriodeAkademik();
 
@@ -109,25 +120,54 @@ export default function SidebarAdmin({ isOpen = false, onClose }) {
               }}
             />
           </Box>
+
           <Box>
-            <Typography variant="h6" sx={{ fontWeight: 800, fontSize: "1.05rem", lineHeight: 1.15, letterSpacing: "-0.01em" }}>
+            <Typography
+              variant="h6"
+              sx={{
+                fontWeight: 800,
+                fontSize: "1.05rem",
+                lineHeight: 1.15,
+                letterSpacing: "-0.01em",
+              }}
+            >
               RSQ-Kids
             </Typography>
-            <Typography variant="caption" sx={{ color: "#A7C4AD", fontWeight: 500, fontSize: "0.72rem" }}>
+
+            <Typography
+              variant="caption"
+              sx={{
+                color: "#A7C4AD",
+                fontWeight: 500,
+                fontSize: "0.72rem",
+              }}
+            >
               Admin Management
             </Typography>
           </Box>
         </Box>
 
         {isMobile && (
-          <IconButton aria-label="Tutup sidebar" onClick={onClose} sx={{ color: "#FFF" }}>
+          <IconButton
+            aria-label="Tutup sidebar"
+            onClick={onClose}
+            sx={{ color: "#FFF" }}
+          >
             <Close fontSize="small" />
           </IconButton>
         )}
       </Box>
 
       {/* Navigation List */}
-      <List component="nav" disablePadding sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
+      <List
+        component="nav"
+        disablePadding
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 0.75,
+        }}
+      >
         {menuAdmin.map(({ label, to, icon: Icon }) => (
           <ListItemButton
             key={label}
@@ -140,33 +180,46 @@ export default function SidebarAdmin({ isOpen = false, onClose }) {
               borderRadius: "12px",
               color: "#C2D9C7",
               transition: "all 0.2s ease",
+
               "& .MuiListItemIcon-root": {
                 minWidth: 36,
                 color: "#A2C1A8",
                 transition: "color 0.2s ease",
               },
+
               "& .MuiListItemText-primary": {
                 fontSize: "0.88rem",
                 fontWeight: 500,
               },
+
               "&:hover": {
                 backgroundColor: "rgba(255, 255, 255, 0.08)",
                 color: "#FFFFFF",
-                "& .MuiListItemIcon-root": { color: "#FFFFFF" },
+                "& .MuiListItemIcon-root": {
+                  color: "#FFFFFF",
+                },
               },
+
               "&.active": {
                 backgroundColor: "#2E6F40",
                 color: "#FFFFFF",
                 fontWeight: 700,
                 boxShadow: "0 4px 14px rgba(46, 111, 64, 0.4)",
-                "& .MuiListItemIcon-root": { color: "#FBBF24" },
-                "& .MuiListItemText-primary": { fontWeight: 700 },
+
+                "& .MuiListItemIcon-root": {
+                  color: "#FBBF24",
+                },
+
+                "& .MuiListItemText-primary": {
+                  fontWeight: 700,
+                },
               },
             }}
           >
             <ListItemIcon>
               <Icon fontSize="small" />
             </ListItemIcon>
+
             <ListItemText primary={label} />
           </ListItemButton>
         ))}
@@ -195,10 +248,26 @@ export default function SidebarAdmin({ isOpen = false, onClose }) {
             mb: 1,
           }}
         />
-        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: "#FFFFFF", fontSize: "0.9rem" }}>
+
+        <Typography
+          variant="subtitle2"
+          sx={{
+            fontWeight: 700,
+            color: "#FFFFFF",
+            fontSize: "0.9rem",
+          }}
+        >
           {periode?.tahunAjaran || "Memuat..."}
         </Typography>
-        <Typography variant="caption" sx={{ color: "#B3CBBB", display: "block", fontSize: "0.75rem" }}>
+
+        <Typography
+          variant="caption"
+          sx={{
+            color: "#B3CBBB",
+            display: "block",
+            fontSize: "0.75rem",
+          }}
+        >
           Semester {periode?.semester || "…"} · Aktif
         </Typography>
       </Box>

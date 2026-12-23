@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { CssBaseline } from "@mui/material";
 
@@ -24,6 +23,7 @@ import DataPengajar from "./pages/admin/DataPengajar";
 import DaftarKelas from "./pages/admin/DaftarKelas";
 import KelolaCabang from "./pages/admin/KelolaCabang";
 import PembayaranSPP from "./pages/admin/PembayaranSPP";
+import VerifikasiPembayaranSPP from "./pages/admin/VerifikasiPembayaranSPP";
 import RaportAdmin from "./pages/admin/RaportAdmin";
 import ProfilAdmin from "./pages/admin/ProfilAdmin";
 import PengaturanAkademik from "./pages/admin/PengaturanAkademik";
@@ -42,9 +42,11 @@ import ProfilPengajar from "./pages/pengajar/ProfilPengajar";
 // WALI SANTRI
 import DashboardWalisantri from "./pages/walisantri/DashboardWalisantri";
 import PendaftaranWalisantri from "./pages/walisantri/PendaftaranWalisantri";
+import RiwayatPendaftaranWalisantri from "./pages/walisantri/RiwayatPendaftaranWalisantri";
 import ProgresBelajarWalisantri from "./pages/walisantri/ProgresBelajarWalisantri";
 import PembayaranSPPWalisantri from "./pages/walisantri/PembayaranSPPWalisantri";
 import RaportWalisantri from "./pages/walisantri/RaportWalisantri";
+import RiwayatAbsensiWalisantri from "./pages/walisantri/RiwayatAbsensiWalisantri";
 import ProfilWalisantri from "./pages/walisantri/ProfilWalisantri";
 
 // HALAMAN AWAL BERDASARKAN ROLE
@@ -66,6 +68,7 @@ const ruteMenu = {
     "Input Nilai": "/admin/input-nilai",
     "Progres Belajar": "/admin/progres-belajar",
     "Pembayaran SPP": "/admin/pembayaran-spp",
+    "Verifikasi Pembayaran SPP": "/admin/verifikasi-pembayaran-spp",
     Raport: "/admin/raport",
     "Profil Admin": "/admin/profil",
     Pengaturan: "/admin/pengaturan",
@@ -84,6 +87,8 @@ const ruteMenu = {
   walisantri: {
     Dashboard: "/walisantri/dashboard",
     "Pendaftaran Baru": "/walisantri/pendaftaran",
+    "Riwayat Pendaftaran": "/walisantri/riwayat-pendaftaran",
+    "Riwayat Absensi": "/walisantri/riwayat-absensi",
     "Perkembangan Belajar": "/walisantri/progres-belajar",
     "Pembayaran SPP": "/walisantri/pembayaran-spp",
     Raport: "/walisantri/raport",
@@ -277,6 +282,12 @@ function App() {
             element={<PembayaranSPP {...pageProps} />}
           />
 
+          {/* VERIFIKASI PEMBAYARAN SPP */}
+          <Route
+            path="verifikasi-pembayaran-spp"
+            element={<VerifikasiPembayaranSPP {...pageProps} />}
+          />
+
           <Route
             path="raport"
             element={<RaportAdmin {...pageProps} />}
@@ -310,7 +321,6 @@ function App() {
             element={<KelasDiampu {...pageProps} />}
           />
 
-          {/* ABSENSI PENGAJAR */}
           <Route
             path="absensi"
             element={<AbsensiPengajar {...pageProps} />}
@@ -371,6 +381,16 @@ function App() {
           />
 
           <Route
+            path="riwayat-pendaftaran"
+            element={<RiwayatPendaftaranWalisantri {...pageProps} />}
+          />
+
+          <Route
+            path="riwayat-absensi"
+            element={<RiwayatAbsensiWalisantri {...pageProps} />}
+          />
+
+          <Route
             path="progres-belajar"
             element={<ProgresBelajarWalisantri {...pageProps} />}
           />
@@ -385,7 +405,6 @@ function App() {
             element={<RaportWalisantri {...pageProps} />}
           />
 
-          {/* PROFIL WALI SANTRI */}
           <Route
             path="profil"
             element={<ProfilWalisantri {...pageProps} />}
