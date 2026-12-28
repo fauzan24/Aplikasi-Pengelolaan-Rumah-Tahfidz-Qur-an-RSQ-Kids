@@ -5,6 +5,9 @@ import { useNavigate } from "react-router-dom";
 import {
   ArrowBack,
   CheckCircleRounded,
+  ChildCareOutlined,
+  FamilyRestroomOutlined,
+  InfoOutlined,
   SaveOutlined,
 } from "@mui/icons-material";
 
@@ -18,6 +21,7 @@ import {
   FormControl,
   InputLabel,
   MenuItem,
+  Paper,
   Select,
   Snackbar,
   Stack,
@@ -247,25 +251,32 @@ export default function PendaftaranWalisantri({ pengguna, onLogout }) {
 
   const renderFields = (fields) =>
     fields.map(({ name, label, ...props }) => (
-      <TextField
+      <Box
         key={name}
-        name={name}
-        label={label}
-        type={props.type || "text"}
-        value={formData[name]}
-        onChange={handleChange}
-        required
-        fullWidth
-        size="small"
-        disabled={loading}
-        slotProps={{
-          inputLabel:
-            props.type === "date" ? { shrink: true } : undefined,
-          htmlInput: props.inputProps,
+        sx={{
+          minWidth: 0,
+          gridColumn: props.multiline ? "1 / -1" : undefined,
         }}
-        multiline={props.multiline}
-        minRows={props.minRows}
-      />
+      >
+        <TextField
+          name={name}
+          label={label}
+          type={props.type || "text"}
+          value={formData[name]}
+          onChange={handleChange}
+          required
+          fullWidth
+          size="small"
+          disabled={loading}
+          slotProps={{
+            inputLabel:
+              props.type === "date" ? { shrink: true } : undefined,
+            htmlInput: props.inputProps,
+          }}
+          multiline={props.multiline}
+          minRows={props.minRows}
+        />
+      </Box>
     ));
 
   const getNamaCabang = (cabang) =>
@@ -288,13 +299,80 @@ export default function PendaftaranWalisantri({ pengguna, onLogout }) {
           pb: 4,
         }}
       >
+        <Paper
+          elevation={0}
+          sx={{
+            p: { xs: 2.5, sm: 3.5 },
+            borderRadius: 3,
+            color: "primary.contrastText",
+            background:
+              "linear-gradient(135deg, #1D4F2C 0%, #2E6F40 62%, #4E8F5E 100%)",
+            position: "relative",
+            overflow: "hidden",
+            "&::after": {
+              content: '""',
+              position: "absolute",
+              width: 180,
+              height: 180,
+              right: -70,
+              top: -85,
+              borderRadius: "50%",
+              bgcolor: "rgba(255,255,255,0.08)",
+            },
+          }}
+        >
+          <Stack spacing={1} sx={{ position: "relative", zIndex: 1 }}>
+            <Typography
+              variant="overline"
+              sx={{ color: "#D7F0D9", fontWeight: 800, letterSpacing: "0.12em" }}
+            >
+              Pendaftaran Wali Santri
+            </Typography>
+            <Typography variant="h4" sx={{ fontWeight: 800 }}>
+              Form Pendaftaran Santri Baru
+            </Typography>
+            <Typography
+              variant="body2"
+              sx={{ color: "rgba(255,255,255,0.82)", maxWidth: 620 }}
+            >
+              Isi data dengan teliti. Setelah dikirim, Admin akan memeriksa
+              pendaftaran sebelum santri diaktifkan di sistem.
+            </Typography>
+          </Stack>
+        </Paper>
+
+        <Paper
+          elevation={0}
+          sx={{
+            p: { xs: 2, sm: 2.5 },
+            borderRadius: 2.5,
+            border: 1,
+            borderColor: "info.light",
+            bgcolor: "info.light",
+          }}
+        >
+          <Stack direction="row" spacing={1.25} alignItems="flex-start">
+            <InfoOutlined sx={{ color: "info.dark", mt: 0.15 }} />
+            <Box>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+                Alur pendaftaran
+              </Typography>
+              <Typography variant="body2">
+                Daftarkan santri - Admin melakukan verifikasi - Santri aktif
+                dan fitur wali santri dapat digunakan.
+              </Typography>
+            </Box>
+          </Stack>
+        </Paper>
+
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 800, mb: 0.5 }}>
-            Form Pendaftaran Santri Baru
+            Lengkapi Data Santri
           </Typography>
 
           <Typography variant="body2" color="text.secondary">
-            Lengkapi data santri dan wali santri untuk mengajukan pendaftaran.
+            Gunakan data sesuai dokumen resmi agar proses verifikasi berjalan
+            lancar.
           </Typography>
         </Box>
 
@@ -313,11 +391,27 @@ export default function PendaftaranWalisantri({ pengguna, onLogout }) {
           >
             <Box component="form" onSubmit={handleSubmit}>
               <Stack spacing={2.25}>
-                <Typography variant="h6" component="h2" fontWeight={700}>
-                  Data Santri
-                </Typography>
+                <Stack direction="row" spacing={1.25} alignItems="center">
+                  <ChildCareOutlined color="primary" />
+                  <Box>
+                    <Typography variant="h6" component="h2" fontWeight={700}>
+                      Data Santri
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      Informasi dasar calon santri
+                    </Typography>
+                  </Box>
+                </Stack>
 
-                {renderFields(kolomSantri)}
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" },
+                    gap: 2,
+                  }}
+                >
+                  {renderFields(kolomSantri)}
+                </Box>
 
                 {/* PILIH CABANG */}
                 <FormControl
@@ -382,11 +476,27 @@ export default function PendaftaranWalisantri({ pengguna, onLogout }) {
                 <Divider sx={{ my: 1 }} />
 
                 {/* DATA WALI SANTRI */}
-                <Typography variant="h6" component="h2" fontWeight={700}>
-                  Data Wali Santri
-                </Typography>
+                <Stack direction="row" spacing={1.25} alignItems="center">
+                  <FamilyRestroomOutlined color="primary" />
+                  <Box>
+                    <Typography variant="h6" component="h2" fontWeight={700}>
+                      Data Wali Santri
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      Kontak yang dapat dihubungi Admin
+                    </Typography>
+                  </Box>
+                </Stack>
 
-                {renderFields(kolomWali)}
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" },
+                    gap: 2,
+                  }}
+                >
+                  {renderFields(kolomWali)}
+                </Box>
               </Stack>
 
               <Divider sx={{ my: 3 }} />

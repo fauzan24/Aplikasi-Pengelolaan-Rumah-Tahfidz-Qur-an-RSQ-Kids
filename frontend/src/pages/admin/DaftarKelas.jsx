@@ -5,6 +5,7 @@ import {
   Clear,
   Delete,
   EditOutlined,
+  InfoOutlined,
   Search,
   BusinessOutlined,
 } from "@mui/icons-material";
@@ -17,6 +18,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   IconButton,
   InputAdornment,
   MenuItem,
@@ -35,6 +37,7 @@ import {
 } from "@mui/material";
 import { useNavigate, useParams } from "react-router-dom";
 import LayoutAdmin from "../../components/admin/LayoutAdmin";
+import PaginasiTabel, { usePaginasi } from "../../components/PaginasiTabel";
 import {
   createKelas,
   deleteKelas,
@@ -43,6 +46,7 @@ import {
 } from "../../api/kelas";
 import { getCabang } from "../../api/cabang";
 import { getPengajar } from "../../api/pengajar";
+import { getSantri } from "../../api/santri";
 import { useKelas } from "../../context/KelasContext";
 import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 
@@ -69,6 +73,8 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
   const [dialogTerbuka, setDialogTerbuka] = useState(false);
   const [kelasDiedit, setKelasDiedit] = useState(null);
   const [kelasDihapus, setKelasDihapus] = useState(null);
+  const [kelasDetail, setKelasDetail] = useState(null);
+  const [santri, setSantri] = useState([]);
   const [pengajar, setPengajar] = useState([]);
   const [pengajarLoading, setPengajarLoading] = useState(true);
   const [pengajarError, setPengajarError] = useState("");
@@ -117,6 +123,16 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
       });
     return () => controller.abort();
   }, [terapkanDataKelas]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getSantri(controller.signal)
+      .then((data) => {
+        if (Array.isArray(data)) setSantri(data);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -208,6 +224,8 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
 
     return cocokPencarian && cocokKategori;
   });
+
+  const paginasi = usePaginasi(dataTampil);
 
   const statistikKelasPerCabang = cabang.map((item) => ({
     ...item,
@@ -332,8 +350,7 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
         <Stack
           direction={{ xs: "column", sm: "row" }}
           spacing={1.5}
-          alignItems={{ sm: "center" }}
-          justifyContent="space-between"
+          sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
         >
           <Box>
             <Typography variant="h5" sx={{ fontWeight: 800, color: "text.primary" }}>
@@ -566,7 +583,7 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
           <Stack
             direction={{ xs: "column", md: "row" }}
             spacing={1.5}
-            alignItems={{ md: "center" }}
+            sx={{ alignItems: { md: "center" } }}
           >
             <Button
               variant="contained"
@@ -664,7 +681,7 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
                     </TableCell>
                   </TableRow>
                 ) : dataTampil.length > 0 ? (
-                  dataTampil.map((kelas, index) => (
+                  paginasi.pagedItems.map((kelas, index) => (
                     <TableRow key={kelas.id} hover>
                       <TableCell align="center" sx={{ color: "text.secondary" }}>
                         {index + 1}.
@@ -686,6 +703,22 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
                       </TableCell>
                       <TableCell align="center">
                         <Stack direction="row" spacing={0.75} justifyContent="center">
+                          <Tooltip title="Info kelas">
+                            <IconButton
+                              size="small"
+                              aria-label={`Info ${kelas.nama}`}
+                              onClick={() => navigate(`/admin/daftar-kelas/${kelas.id}`)}
+                              sx={{
+                                minWidth: 44,
+                                minHeight: 44,
+                                color: "info.main",
+                                backgroundColor: "action.hover",
+                                "&:hover": { backgroundColor: "info.light" },
+                              }}
+                            >
+                              <InfoOutlined fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
                           <Tooltip title="Edit kelas">
                             <IconButton
                               size="small"
@@ -744,6 +777,16 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
               </TableBody>
             </Table>
           </TableContainer>
+          <PaginasiTabel
+            count={dataTampil.length}
+            page={paginasi.page}
+            rowsPerPage={paginasi.rowsPerPage}
+            onPageChange={paginasi.setPage}
+            onRowsPerPageChange={(rows) => {
+              paginasi.setRowsPerPage(rows);
+              paginasi.setPage(0);
+            }}
+          />
           <Box sx={{ px: 2.5, py: 1.5, borderTop: 1, borderColor: "divider" }}>
             <Typography variant="caption" color="text.secondary">
               Menampilkan {dataTampil.length} dari {kelasCabang.length} kelas
@@ -751,6 +794,77 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
           </Box>
         </Paper>
       </Stack>
+
+      <Dialog
+        open={Boolean(kelasDetail)}
+        onClose={() => setKelasDetail(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle sx={{ fontWeight: 800 }}>Detail Info Kelas</DialogTitle>
+        {kelasDetail && (() => {
+          const santriKelas = santri.filter(
+            (s) => String(s.kelasId) === String(kelasDetail.id),
+          );
+          return (
+            <DialogContent dividers>
+              <Stack spacing={1.5}>
+                <Box>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                    {kelasDetail.nama}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {kelasDetail.waktu} · {kelasDetail.jadwal} · {kelasDetail.ruangan}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Cabang: {kelasDetail.cabangNama || "-"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                    Pengajar
+                  </Typography>
+                  <Typography variant="body2">
+                    {kelasDetail.pengajar || "Belum ditentukan"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.75 }}>
+                    Santri Terdaftar ({santriKelas.length})
+                  </Typography>
+                  {santriKelas.length > 0 ? (
+                    <Stack spacing={0.75}>
+                      {santriKelas.map((s) => (
+                        <Paper key={s.id} variant="outlined" sx={{ p: 1 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                            {s.nama} ({s.id})
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Status: {s.status}
+                          </Typography>
+                        </Paper>
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      Belum ada santri yang terdaftar di kelas ini.
+                    </Typography>
+                  )}
+                </Box>
+              </Stack>
+            </DialogContent>
+          );
+        })()}
+        <DialogActions>
+          <Button onClick={() => setKelasDetail(null)}>Tutup</Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog
         open={dialogTerbuka}
@@ -761,10 +875,152 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
         maxWidth="sm"
       >
         <Box component="form" onSubmit={simpanKelas}>
-          <DialogTitle sx={{ fontWeight: 800 }}>
+          <Dialog
+        open={Boolean(kelasDetail)}
+        onClose={() => setKelasDetail(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle sx={{ fontWeight: 800 }}>Detail Info Kelas</DialogTitle>
+        {kelasDetail && (() => {
+          const santriKelas = santri.filter(
+            (s) => String(s.kelasId) === String(kelasDetail.id),
+          );
+          return (
+            <DialogContent dividers>
+              <Stack spacing={1.5}>
+                <Box>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                    {kelasDetail.nama}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {kelasDetail.waktu} · {kelasDetail.jadwal} · {kelasDetail.ruangan}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Cabang: {kelasDetail.cabangNama || "-"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                    Pengajar
+                  </Typography>
+                  <Typography variant="body2">
+                    {kelasDetail.pengajar || "Belum ditentukan"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.75 }}>
+                    Santri Terdaftar ({santriKelas.length})
+                  </Typography>
+                  {santriKelas.length > 0 ? (
+                    <Stack spacing={0.75}>
+                      {santriKelas.map((s) => (
+                        <Paper key={s.id} variant="outlined" sx={{ p: 1 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                            {s.nama} ({s.id})
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Status: {s.status}
+                          </Typography>
+                        </Paper>
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      Belum ada santri yang terdaftar di kelas ini.
+                    </Typography>
+                  )}
+                </Box>
+              </Stack>
+            </DialogContent>
+          );
+        })()}
+        <DialogActions>
+          <Button onClick={() => setKelasDetail(null)}>Tutup</Button>
+        </DialogActions>
+      </Dialog>
+
+      <DialogTitle sx={{ fontWeight: 800 }}>
             {kelasDiedit ? "Edit Data Kelas" : "Tambah Data Kelas"}
           </DialogTitle>
-          <DialogContent>
+          <Dialog
+        open={Boolean(kelasDetail)}
+        onClose={() => setKelasDetail(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle sx={{ fontWeight: 800 }}>Detail Info Kelas</DialogTitle>
+        {kelasDetail && (() => {
+          const santriKelas = santri.filter(
+            (s) => String(s.kelasId) === String(kelasDetail.id),
+          );
+          return (
+            <DialogContent dividers>
+              <Stack spacing={1.5}>
+                <Box>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                    {kelasDetail.nama}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {kelasDetail.waktu} · {kelasDetail.jadwal} · {kelasDetail.ruangan}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Cabang: {kelasDetail.cabangNama || "-"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                    Pengajar
+                  </Typography>
+                  <Typography variant="body2">
+                    {kelasDetail.pengajar || "Belum ditentukan"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.75 }}>
+                    Santri Terdaftar ({santriKelas.length})
+                  </Typography>
+                  {santriKelas.length > 0 ? (
+                    <Stack spacing={0.75}>
+                      {santriKelas.map((s) => (
+                        <Paper key={s.id} variant="outlined" sx={{ p: 1 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                            {s.nama} ({s.id})
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Status: {s.status}
+                          </Typography>
+                        </Paper>
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      Belum ada santri yang terdaftar di kelas ini.
+                    </Typography>
+                  )}
+                </Box>
+              </Stack>
+            </DialogContent>
+          );
+        })()}
+        <DialogActions>
+          <Button onClick={() => setKelasDetail(null)}>Tutup</Button>
+        </DialogActions>
+      </Dialog>
+
+      <DialogContent>
             <Stack spacing={2} sx={{ pt: 1 }}>
               <TextField
                 autoFocus
@@ -892,7 +1148,78 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
               />
             </Stack>
           </DialogContent>
-          <DialogActions sx={{ p: 3, pt: 2 }}>
+          <Dialog
+        open={Boolean(kelasDetail)}
+        onClose={() => setKelasDetail(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle sx={{ fontWeight: 800 }}>Detail Info Kelas</DialogTitle>
+        {kelasDetail && (() => {
+          const santriKelas = santri.filter(
+            (s) => String(s.kelasId) === String(kelasDetail.id),
+          );
+          return (
+            <DialogContent dividers>
+              <Stack spacing={1.5}>
+                <Box>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                    {kelasDetail.nama}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {kelasDetail.waktu} · {kelasDetail.jadwal} · {kelasDetail.ruangan}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Cabang: {kelasDetail.cabangNama || "-"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                    Pengajar
+                  </Typography>
+                  <Typography variant="body2">
+                    {kelasDetail.pengajar || "Belum ditentukan"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.75 }}>
+                    Santri Terdaftar ({santriKelas.length})
+                  </Typography>
+                  {santriKelas.length > 0 ? (
+                    <Stack spacing={0.75}>
+                      {santriKelas.map((s) => (
+                        <Paper key={s.id} variant="outlined" sx={{ p: 1 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                            {s.nama} ({s.id})
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Status: {s.status}
+                          </Typography>
+                        </Paper>
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      Belum ada santri yang terdaftar di kelas ini.
+                    </Typography>
+                  )}
+                </Box>
+              </Stack>
+            </DialogContent>
+          );
+        })()}
+        <DialogActions>
+          <Button onClick={() => setKelasDetail(null)}>Tutup</Button>
+        </DialogActions>
+      </Dialog>
+
+      <DialogActions sx={{ p: 3, pt: 2 }}>
             <Button
               onClick={() => setDialogTerbuka(false)}
               color="inherit"
@@ -908,6 +1235,77 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
       </Dialog>
 
       <Dialog
+        open={Boolean(kelasDetail)}
+        onClose={() => setKelasDetail(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle sx={{ fontWeight: 800 }}>Detail Info Kelas</DialogTitle>
+        {kelasDetail && (() => {
+          const santriKelas = santri.filter(
+            (s) => String(s.kelasId) === String(kelasDetail.id),
+          );
+          return (
+            <DialogContent dividers>
+              <Stack spacing={1.5}>
+                <Box>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                    {kelasDetail.nama}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {kelasDetail.waktu} · {kelasDetail.jadwal} · {kelasDetail.ruangan}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Cabang: {kelasDetail.cabangNama || "-"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                    Pengajar
+                  </Typography>
+                  <Typography variant="body2">
+                    {kelasDetail.pengajar || "Belum ditentukan"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.75 }}>
+                    Santri Terdaftar ({santriKelas.length})
+                  </Typography>
+                  {santriKelas.length > 0 ? (
+                    <Stack spacing={0.75}>
+                      {santriKelas.map((s) => (
+                        <Paper key={s.id} variant="outlined" sx={{ p: 1 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                            {s.nama} ({s.id})
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Status: {s.status}
+                          </Typography>
+                        </Paper>
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      Belum ada santri yang terdaftar di kelas ini.
+                    </Typography>
+                  )}
+                </Box>
+              </Stack>
+            </DialogContent>
+          );
+        })()}
+        <DialogActions>
+          <Button onClick={() => setKelasDetail(null)}>Tutup</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
         open={Boolean(kelasDihapus)}
         onClose={() => {
           if (!menghapus) setKelasDihapus(null);
@@ -915,13 +1313,226 @@ export default function DaftarKelas({ onNavigate, onLogout }) {
         fullWidth
         maxWidth="xs"
       >
-        <DialogTitle sx={{ fontWeight: 800 }}>Hapus Data Kelas?</DialogTitle>
-        <DialogContent>
+        <Dialog
+        open={Boolean(kelasDetail)}
+        onClose={() => setKelasDetail(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle sx={{ fontWeight: 800 }}>Detail Info Kelas</DialogTitle>
+        {kelasDetail && (() => {
+          const santriKelas = santri.filter(
+            (s) => String(s.kelasId) === String(kelasDetail.id),
+          );
+          return (
+            <DialogContent dividers>
+              <Stack spacing={1.5}>
+                <Box>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                    {kelasDetail.nama}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {kelasDetail.waktu} · {kelasDetail.jadwal} · {kelasDetail.ruangan}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Cabang: {kelasDetail.cabangNama || "-"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                    Pengajar
+                  </Typography>
+                  <Typography variant="body2">
+                    {kelasDetail.pengajar || "Belum ditentukan"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.75 }}>
+                    Santri Terdaftar ({santriKelas.length})
+                  </Typography>
+                  {santriKelas.length > 0 ? (
+                    <Stack spacing={0.75}>
+                      {santriKelas.map((s) => (
+                        <Paper key={s.id} variant="outlined" sx={{ p: 1 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                            {s.nama} ({s.id})
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Status: {s.status}
+                          </Typography>
+                        </Paper>
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      Belum ada santri yang terdaftar di kelas ini.
+                    </Typography>
+                  )}
+                </Box>
+              </Stack>
+            </DialogContent>
+          );
+        })()}
+        <DialogActions>
+          <Button onClick={() => setKelasDetail(null)}>Tutup</Button>
+        </DialogActions>
+      </Dialog>
+
+      <DialogTitle sx={{ fontWeight: 800 }}>Hapus Data Kelas?</DialogTitle>
+        <Dialog
+        open={Boolean(kelasDetail)}
+        onClose={() => setKelasDetail(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle sx={{ fontWeight: 800 }}>Detail Info Kelas</DialogTitle>
+        {kelasDetail && (() => {
+          const santriKelas = santri.filter(
+            (s) => String(s.kelasId) === String(kelasDetail.id),
+          );
+          return (
+            <DialogContent dividers>
+              <Stack spacing={1.5}>
+                <Box>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                    {kelasDetail.nama}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {kelasDetail.waktu} · {kelasDetail.jadwal} · {kelasDetail.ruangan}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Cabang: {kelasDetail.cabangNama || "-"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                    Pengajar
+                  </Typography>
+                  <Typography variant="body2">
+                    {kelasDetail.pengajar || "Belum ditentukan"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.75 }}>
+                    Santri Terdaftar ({santriKelas.length})
+                  </Typography>
+                  {santriKelas.length > 0 ? (
+                    <Stack spacing={0.75}>
+                      {santriKelas.map((s) => (
+                        <Paper key={s.id} variant="outlined" sx={{ p: 1 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                            {s.nama} ({s.id})
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Status: {s.status}
+                          </Typography>
+                        </Paper>
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      Belum ada santri yang terdaftar di kelas ini.
+                    </Typography>
+                  )}
+                </Box>
+              </Stack>
+            </DialogContent>
+          );
+        })()}
+        <DialogActions>
+          <Button onClick={() => setKelasDetail(null)}>Tutup</Button>
+        </DialogActions>
+      </Dialog>
+
+      <DialogContent>
           <Typography variant="body2" color="text.secondary">
             Data {kelasDihapus?.nama} akan dihapus dari database.
           </Typography>
         </DialogContent>
-        <DialogActions sx={{ p: 3, pt: 2 }}>
+        <Dialog
+        open={Boolean(kelasDetail)}
+        onClose={() => setKelasDetail(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle sx={{ fontWeight: 800 }}>Detail Info Kelas</DialogTitle>
+        {kelasDetail && (() => {
+          const santriKelas = santri.filter(
+            (s) => String(s.kelasId) === String(kelasDetail.id),
+          );
+          return (
+            <DialogContent dividers>
+              <Stack spacing={1.5}>
+                <Box>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                    {kelasDetail.nama}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {kelasDetail.waktu} · {kelasDetail.jadwal} · {kelasDetail.ruangan}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Cabang: {kelasDetail.cabangNama || "-"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                    Pengajar
+                  </Typography>
+                  <Typography variant="body2">
+                    {kelasDetail.pengajar || "Belum ditentukan"}
+                  </Typography>
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.75 }}>
+                    Santri Terdaftar ({santriKelas.length})
+                  </Typography>
+                  {santriKelas.length > 0 ? (
+                    <Stack spacing={0.75}>
+                      {santriKelas.map((s) => (
+                        <Paper key={s.id} variant="outlined" sx={{ p: 1 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                            {s.nama} ({s.id})
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Status: {s.status}
+                          </Typography>
+                        </Paper>
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      Belum ada santri yang terdaftar di kelas ini.
+                    </Typography>
+                  )}
+                </Box>
+              </Stack>
+            </DialogContent>
+          );
+        })()}
+        <DialogActions>
+          <Button onClick={() => setKelasDetail(null)}>Tutup</Button>
+        </DialogActions>
+      </Dialog>
+
+      <DialogActions sx={{ p: 3, pt: 2 }}>
           <Button onClick={() => setKelasDihapus(null)} color="inherit" disabled={menghapus}>
             Batal
           </Button>

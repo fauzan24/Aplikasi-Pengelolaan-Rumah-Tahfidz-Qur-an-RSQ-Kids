@@ -75,6 +75,8 @@ const FRONTEND_ORIGINS = (process.env.FRONTEND_ORIGIN || 'http://localhost:5173'
   .filter(Boolean);
 
 const SANTRI_ID_LOCK = 'db_tahfidz_rsq_santri_id';
+const USER_ID_LOCK = 'db_tahfidz_rsq_user_id';
+const NOMINAL_SPP_PER_BULAN = 50000;
 
 const SANTRI_COLUMNS = `
   s.id,
@@ -87,20 +89,22 @@ const SANTRI_COLUMNS = `
   k.nama AS kelasNama,
   k.waktu AS kelasWaktu,
   s.status,
-  s.nama_ayah AS namaAyah,
+  COALESCE(wu.nama, s.nama_ayah) AS namaAyah,
   s.nama_ibu AS namaIbu,
   s.kontak,
   s.alamat,
   s.cabang_id AS cabangId,
-  c.nama AS cabangNama
+  c.nama AS cabangNama,
+  w.id AS walisantriId
 `;
 
 const PENGAJAR_COLUMNS = `
   p.id,
+  p.user_id AS userId,
   p.kode_pengajar AS kodePengajar,
-  p.nama,
+  u.nama,
   p.jabatan,
-  p.no_hp AS noHp,
+  u.kontak AS noHp,
   p.bidang,
   p.cabang_id AS cabangId,
   c.nama AS cabangNama
@@ -111,7 +115,7 @@ const KELAS_COLUMNS = `
   k.nama,
   k.waktu,
   k.pengajar_id AS pengajarId,
-  p.nama AS pengajar,
+  pu.nama AS pengajar,
   k.jadwal,
   k.ruangan,
   k.cabang_id AS cabangId,
@@ -245,11 +249,13 @@ app.post('/api/login', async (req, res) => {
          LOWER(TRIM(u.role)) AS role,
          u.nama,
          u.email,
-         u.santri_id AS santriId,
+         s.id AS santriId,
          p.id AS pengajarId,
          p.cabang_id AS cabangId,
          c.nama AS cabangNama
        FROM users u
+       LEFT JOIN walisantri w ON w.user_id = u.id
+       LEFT JOIN santri s ON s.walisantri_id = w.id
        LEFT JOIN pengajar p ON p.user_id = u.id
        LEFT JOIN cabang c ON c.id = p.cabang_id
        WHERE LOWER(TRIM(u.username)) = LOWER(TRIM(?))
@@ -291,15 +297,6 @@ app.post('/api/login', async (req, res) => {
     ) {
       return res.status(403).json({
         error: 'Akun pengajar belum terhubung dengan data pengajar.',
-      });
-    }
-
-    if (
-      pengguna.role === 'walisantri' &&
-      !pengguna.santriId
-    ) {
-      return res.status(403).json({
-        error: 'Akun wali santri belum terhubung dengan data santri.',
       });
     }
 
@@ -350,6 +347,308 @@ app.post('/api/login', async (req, res) => {
 });
 
 // ======================================================
+// REGISTRASI AKUN WALI SANTRI
+// ======================================================
+
+app.post('/api/register/walisantri', async (req, res) => {
+  const { nama, username, email, kontak, password } = req.body || {};
+  const namaBersih = typeof nama === 'string' ? nama.trim() : '';
+  const usernameBersih = typeof username === 'string' ? username.trim() : '';
+  const emailBersih = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const kontakBersih = typeof kontak === 'string' ? kontak.trim() : '';
+
+  if (!namaBersih || !usernameBersih || !emailBersih || !kontakBersih || !password) {
+    return res.status(400).json({
+      error: 'Nama, username, email, kontak, dan kata sandi wajib diisi.',
+    });
+  }
+
+  if (namaBersih.length > 100 || usernameBersih.length > 50 || emailBersih.length > 100) {
+    return res.status(400).json({ error: 'Panjang data registrasi melebihi batas.' });
+  }
+
+  if (!/^[a-zA-Z0-9._-]{3,50}$/.test(usernameBersih)) {
+    return res.status(400).json({
+      error: 'Username hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.',
+    });
+  }
+
+  if (!/^\S+@\S+\.\S+$/.test(emailBersih)) {
+    return res.status(400).json({ error: 'Format email tidak valid.' });
+  }
+
+  if (!/^[0-9+()\s-]{8,20}$/.test(kontakBersih)) {
+    return res.status(400).json({ error: 'Nomor kontak tidak valid.' });
+  }
+
+  if (typeof password !== 'string' || password.length < 8) {
+    return res.status(400).json({ error: 'Kata sandi minimal terdiri dari 8 karakter.' });
+  }
+
+  const connection = await db.getConnection();
+  let lockAcquired = false;
+
+  try {
+    const [existingUsers] = await connection.execute(
+      `SELECT id
+       FROM users
+       WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)
+       LIMIT 1`,
+      [usernameBersih, emailBersih],
+    );
+
+    if (existingUsers.length) {
+      return res.status(409).json({ error: 'Username atau email sudah terdaftar.' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    await connection.beginTransaction();
+
+    const [lockRows] = await connection.execute(
+      'SELECT GET_LOCK(?, 5) AS acquired',
+      [USER_ID_LOCK],
+    );
+
+    if (Number(lockRows[0].acquired) !== 1) {
+      throw httpError(503, 'Nomor akun sedang digunakan. Silakan coba lagi.');
+    }
+
+    lockAcquired = true;
+    const userId = await nextUserId(connection, 'walisantri');
+
+    await connection.execute(
+      `INSERT INTO users
+        (id, username, password, role, nama, email, kontak)
+       VALUES (?, ?, ?, 'walisantri', ?, ?, ?)`,
+      [userId, usernameBersih, passwordHash, namaBersih, emailBersih, kontakBersih],
+    );
+
+    const waliId = await nextWaliProfileId(connection);
+
+    await connection.execute(
+      `INSERT INTO walisantri (id, user_id, hubungan)
+       VALUES (?, ?, 'Orang Tua')`,
+      [waliId, userId],
+    );
+
+    await connection.commit();
+
+    return res.status(201).json({
+      message: 'Registrasi berhasil. Akun akan dapat digunakan setelah dihubungkan Admin dengan data santri.',
+    });
+  } catch (error) {
+    await connection.rollback();
+
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ error: 'Username atau email sudah terdaftar.' });
+    }
+
+    console.error('Registrasi wali santri gagal:', error);
+    return res.status(500).json({ error: 'Terjadi kesalahan saat menyimpan registrasi.' });
+  } finally {
+    if (lockAcquired) {
+      await connection.execute('SELECT RELEASE_LOCK(?)', [USER_ID_LOCK]);
+    }
+    connection.release();
+  }
+});
+
+app.get('/api/users', async (req, res) => {
+  const [users] = await db.query(
+    `SELECT
+       u.id,
+       u.username,
+       LOWER(TRIM(u.role)) AS role,
+       u.nama,
+       u.email,
+       u.kontak,
+       DATE_FORMAT(u.created_at, '%Y-%m-%d') AS createdAt,
+       a.jabatan AS adminJabatan,
+       p.id AS pengajarId,
+       p.kode_pengajar AS kodePengajar,
+       p.jabatan AS pengajarJabatan,
+       p.bidang AS pengajarBidang,
+       c.nama AS cabangNama,
+       w.id AS walisantriId,
+       w.hubungan AS walisantriHubungan
+     FROM users u
+     LEFT JOIN admin a ON a.user_id = u.id
+     LEFT JOIN pengajar p ON p.user_id = u.id
+     LEFT JOIN cabang c ON c.id = p.cabang_id
+     LEFT JOIN walisantri w ON w.user_id = u.id
+     ORDER BY FIELD(LOWER(TRIM(u.role)), 'admin', 'pengajar', 'walisantri'), u.id`,
+  );
+
+  const [kelasRows] = await db.query(
+    `SELECT id, nama, waktu, jadwal, ruangan, pengajar_id AS pengajarId
+     FROM kelas
+     WHERE pengajar_id IS NOT NULL
+     ORDER BY id`,
+  );
+
+  const [santriRows] = await db.query(
+    `SELECT id, nama, kelas, status, walisantri_id AS walisantriId
+     FROM santri
+     WHERE walisantri_id IS NOT NULL
+     ORDER BY id`,
+  );
+
+  const kelasByPengajar = new Map();
+  for (const k of kelasRows) {
+    const list = kelasByPengajar.get(k.pengajarId) || [];
+    list.push({ id: k.id, nama: k.nama, waktu: k.waktu, jadwal: k.jadwal, ruangan: k.ruangan });
+    kelasByPengajar.set(k.pengajarId, list);
+  }
+
+  const santriByWali = new Map();
+  for (const s of santriRows) {
+    const list = santriByWali.get(s.walisantriId) || [];
+    list.push({ id: s.id, nama: s.nama, kelas: s.kelas, status: s.status });
+    santriByWali.set(s.walisantriId, list);
+  }
+
+  res.json(
+    users.map((u) => ({
+      id: u.id,
+      username: u.username,
+      role: u.role,
+      nama: u.nama,
+      email: u.email,
+      kontak: u.kontak,
+      walisantriId: u.walisantriId || null,
+      createdAt: u.createdAt,
+      detail:
+        u.role === 'admin'
+          ? { jabatan: u.adminJabatan || 'Administrator' }
+          : u.role === 'pengajar'
+            ? {
+                kodePengajar: u.kodePengajar,
+                cabangNama: u.cabangNama,
+                jamMengajar: u.pengajarJabatan,
+                bidang: u.pengajarBidang,
+                kelasDiampu: u.pengajarId ? kelasByPengajar.get(u.pengajarId) || [] : [],
+              }
+            : {
+                hubungan: u.walisantriHubungan || 'Orang Tua',
+                santriTerkait: u.walisantriId ? santriByWali.get(u.walisantriId) || [] : [],
+              },
+    })),
+  );
+});
+
+app.get('/api/users/:id', async (req, res) => {
+  const [users] = await db.execute(
+    `SELECT
+       u.id,
+       u.username,
+       LOWER(TRIM(u.role)) AS role,
+       u.nama,
+       u.email,
+       u.kontak,
+       DATE_FORMAT(u.created_at, '%Y-%m-%d') AS createdAt,
+       a.jabatan AS adminJabatan,
+       p.id AS pengajarId,
+       p.kode_pengajar AS kodePengajar,
+       p.jabatan AS pengajarJabatan,
+       p.bidang AS pengajarBidang,
+       c.nama AS cabangNama,
+       w.id AS walisantriId,
+       w.hubungan AS walisantriHubungan
+     FROM users u
+     LEFT JOIN admin a ON a.user_id = u.id
+     LEFT JOIN pengajar p ON p.user_id = u.id
+     LEFT JOIN cabang c ON c.id = p.cabang_id
+     LEFT JOIN walisantri w ON w.user_id = u.id
+     WHERE u.id = ?
+     LIMIT 1`,
+    [req.params.id],
+  );
+
+  const u = users[0];
+  if (!u) {
+    return res.status(404).json({ error: 'Akun pengguna tidak ditemukan.' });
+  }
+
+  let detail;
+  if (u.role === 'admin') {
+    detail = { jabatan: u.adminJabatan || 'Administrator' };
+  } else if (u.role === 'pengajar') {
+    const [kelasRows] = u.pengajarId
+      ? await db.execute(
+          `SELECT id, nama, waktu, jadwal, ruangan
+           FROM kelas
+           WHERE pengajar_id = ?
+           ORDER BY id`,
+          [u.pengajarId],
+        )
+      : [[]];
+    detail = {
+      kodePengajar: u.kodePengajar,
+      cabangNama: u.cabangNama,
+      jamMengajar: u.pengajarJabatan,
+      bidang: u.pengajarBidang,
+      kelasDiampu: kelasRows,
+    };
+  } else {
+    const [santriRows] = u.walisantriId
+      ? await db.execute(
+          `SELECT id, nama, kelas, status
+           FROM santri
+           WHERE walisantri_id = ?
+           ORDER BY id`,
+          [u.walisantriId],
+        )
+      : [[]];
+    detail = {
+      hubungan: u.walisantriHubungan || 'Orang Tua',
+      santriTerkait: santriRows,
+    };
+  }
+
+  return res.json({
+    id: u.id,
+    username: u.username,
+    role: u.role,
+    nama: u.nama,
+    email: u.email,
+    kontak: u.kontak,
+    walisantriId: u.walisantriId || null,
+    createdAt: u.createdAt,
+    detail,
+  });
+});
+
+app.post('/api/users/:id/reset-password', async (req, res) => {
+  const [rows] = await db.execute(
+    'SELECT id, LOWER(TRIM(role)) AS role FROM users WHERE id = ? LIMIT 1',
+    [req.params.id],
+  );
+
+  const user = rows[0];
+  if (!user) {
+    return res.status(404).json({ error: 'Akun pengguna tidak ditemukan.' });
+  }
+
+  const defaultPassword =
+    user.role === 'pengajar'
+      ? 'pengajar123'
+      : user.role === 'walisantri'
+        ? 'wali123'
+        : 'admin123';
+
+  const passwordHash = await bcrypt.hash(defaultPassword, 10);
+  await db.execute('UPDATE users SET password = ? WHERE id = ?', [
+    passwordHash,
+    user.id,
+  ]);
+
+  return res.json({
+    message: `Password berhasil direset ke default (${defaultPassword}).`,
+  });
+});
+
+// ======================================================
 // HELPER FUNCTIONS
 // ======================================================
 
@@ -357,6 +656,62 @@ function httpError(status, message) {
   const error = new Error(message);
   error.status = status;
   return error;
+}
+
+async function nextUserId(connection, role) {
+  const prefix = {
+    admin: 'ADM',
+    pengajar: 'PGJ',
+    walisantri: 'WALI',
+  }[role];
+
+  const [rows] = await connection.execute(
+    'SELECT id FROM users WHERE id LIKE ? FOR UPDATE',
+    [`${prefix}%`],
+  );
+
+  const nomorTerakhir = rows.reduce((maksimal, row) => {
+    const nomor = Number(String(row.id).slice(prefix.length));
+    return Number.isSafeInteger(nomor) ? Math.max(maksimal, nomor) : maksimal;
+  }, 0);
+
+  return `${prefix}${String(nomorTerakhir + 1).padStart(3, '0')}`;
+}
+
+async function nextWaliProfileId(connection) {
+  return nextProfileId(connection, 'walisantri');
+}
+
+async function nextProfileId(connection, tableName) {
+  const allowedTables = new Set(['admin', 'pengajar', 'walisantri']);
+  if (!allowedTables.has(tableName)) {
+    throw new Error('Tabel profil pengguna tidak valid.');
+  }
+
+  const [rows] = await connection.execute(
+    `SELECT id FROM ${tableName} ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+  );
+
+  return (Number(rows[0]?.id) || 0) + 1;
+}
+
+function hitungJumlahBulanSpp(tanggalDaftar, tahunAjaran, semester) {
+  const tahunMulai = Number(String(tahunAjaran).split('/')[0]);
+  const tanggalMulai = new Date(tanggalDaftar);
+
+  if (Number.isNaN(tanggalMulai.getTime())) return 0;
+
+  const bulanAwal = semester === 'Ganjil' ? 7 : 1;
+  const tahunSemester = semester === 'Ganjil' ? tahunMulai : tahunMulai + 1;
+
+  return Array.from({ length: 6 }, (_, index) => {
+    const bulan = bulanAwal + index;
+    return (
+      tahunSemester > tanggalMulai.getFullYear() ||
+      (tahunSemester === tanggalMulai.getFullYear() &&
+        bulan >= tanggalMulai.getMonth() + 1)
+    );
+  }).filter(Boolean).length;
 }
 
 async function assertSantriNotWaitingList(id) {
@@ -388,7 +743,21 @@ function santriValues(santri, kelasWaktu) {
     santri.alamat,
     santri.cabangId,
     santri.kelasId,
+    santri.walisantriId,
   ];
+}
+
+async function assertWaliExists(executor, waliId) {
+  if (!waliId) return;
+
+  const [rows] = await executor.execute(
+    'SELECT id FROM walisantri WHERE id = ? LIMIT 1',
+    [waliId],
+  );
+
+  if (!rows[0]) {
+    throw httpError(400, 'Akun wali santri yang dipilih tidak ditemukan.');
+  }
 }
 
 async function getKelasForSantri(executor, kelasId, cabangId) {
@@ -410,6 +779,8 @@ async function getSantriById(id) {
      FROM santri s
      LEFT JOIN kelas k ON k.id = s.kelas_id
      LEFT JOIN cabang c ON c.id = s.cabang_id
+     LEFT JOIN walisantri w ON w.id = s.walisantri_id
+     LEFT JOIN users wu ON wu.id = w.user_id
      WHERE s.id = ?`,
     [id],
   );
@@ -421,6 +792,7 @@ async function getPengajarById(id) {
   const [rows] = await db.execute(
     `SELECT ${PENGAJAR_COLUMNS}
      FROM pengajar p
+     JOIN users u ON u.id = p.user_id
      LEFT JOIN cabang c ON c.id = p.cabang_id
      WHERE p.id = ?`,
     [id],
@@ -462,6 +834,7 @@ async function getKelasById(id) {
     `SELECT ${KELAS_COLUMNS}
      FROM kelas k
      LEFT JOIN pengajar p ON p.id = k.pengajar_id
+     LEFT JOIN users pu ON pu.id = p.user_id
      LEFT JOIN cabang c ON c.id = k.cabang_id
      WHERE k.id = ?`,
     [id],
@@ -536,7 +909,7 @@ async function getRaport() {
        s.nama,
        COALESCE(k.waktu, s.kelas) AS kelas,
        s.kelas_id AS kelasId,
-       COALESCE(NULLIF(r.pengajar_nama, ''), p.nama, 'Belum ditentukan') AS pengajar,
+       COALESCE(NULLIF(r.pengajar_nama, ''), pu.nama, 'Belum ditentukan') AS pengajar,
        s.cabang_id AS cabangId,
        n.tahun_ajaran AS tahunAjaran,
        n.semester,
@@ -551,6 +924,7 @@ async function getRaport() {
      JOIN santri s ON s.id = n.santri_id
      LEFT JOIN kelas k ON k.id = s.kelas_id
      LEFT JOIN pengajar p ON p.id = k.pengajar_id
+     LEFT JOIN users pu ON pu.id = p.user_id
      LEFT JOIN raport r
        ON r.santri_id = n.santri_id
        AND r.tahun_ajaran = n.tahun_ajaran
@@ -906,7 +1280,7 @@ app.get('/api/absensi', async (req, res) => {
      JOIN santri s ON s.id = a.santri_id
      LEFT JOIN kelas k ON k.id = s.kelas_id
      WHERE a.tahun_ajaran = ? AND a.semester = ? AND s.status = 'Aktif'${scopeFilter}
-     ORDER BY a.tanggal DESC, s.nama`,
+     ORDER BY a.tanggal DESC, s.id`,
     [periode.tahunAjaran, periode.semester, ...scopeParams],
   );
 
@@ -1025,7 +1399,12 @@ app.get('/api/pembayaran-spp', async (req, res) => {
   }
 
   const [rows] = await db.execute(
-    `SELECT s.id, s.nama, s.cabang_id AS cabangId, p.bulan
+    `SELECT
+       s.id,
+       s.nama,
+       s.cabang_id AS cabangId,
+       DATE_FORMAT(s.created_at, '%Y-%m-%d') AS tanggalDaftar,
+       p.bulan
      FROM santri s
      LEFT JOIN pembayaran_spp p
        ON p.santri_id = s.id AND p.tahun_ajaran = ?
@@ -1046,6 +1425,7 @@ app.get('/api/pembayaran-spp', async (req, res) => {
         id: row.id,
         nama: row.nama,
         cabangId: row.cabangId,
+        tanggalDaftar: row.tanggalDaftar,
         bulanLunas: [],
       };
 
@@ -1167,6 +1547,8 @@ app.get('/api/santri', async (req, res) => {
      FROM santri s
      LEFT JOIN kelas k ON k.id = s.kelas_id
      LEFT JOIN cabang c ON c.id = s.cabang_id
+     LEFT JOIN walisantri w ON w.id = s.walisantri_id
+     LEFT JOIN users wu ON wu.id = w.user_id
      ORDER BY s.id`,
   );
 
@@ -1205,12 +1587,13 @@ app.post('/api/santri', async (req, res) => {
       santri.kelasId,
       santri.cabangId,
     );
+    await assertWaliExists(connection, santri.walisantriId);
 
     await connection.execute(
       `INSERT INTO santri
         (id, nama, tempat_lahir, tanggal_lahir, sekolah, kelas, status,
-         nama_ayah, nama_ibu, kontak, alamat, cabang_id, kelas_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         nama_ayah, nama_ibu, kontak, alamat, cabang_id, kelas_id, walisantri_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, ...santriValues(santri, kelas.waktu)],
     );
 
@@ -1247,6 +1630,7 @@ app.put('/api/santri/:id', async (req, res) => {
     santri.kelasId,
     santri.cabangId,
   );
+  await assertWaliExists(db, santri.walisantriId);
 
   const values = santriValues(santri, kelas.waktu);
 
@@ -1254,7 +1638,7 @@ app.put('/api/santri/:id', async (req, res) => {
     `UPDATE santri
      SET nama = ?, tempat_lahir = ?, tanggal_lahir = ?, sekolah = ?, kelas = ?,
          status = ?, nama_ayah = ?, nama_ibu = ?, kontak = ?, alamat = ?, cabang_id = ?,
-         kelas_id = ?
+         kelas_id = ?, walisantri_id = ?
      WHERE id = ?`,
     [...values, req.params.id],
   );
@@ -1291,6 +1675,7 @@ app.get('/api/pengajar', async (req, res) => {
   const [rows] = await db.query(
     `SELECT ${PENGAJAR_COLUMNS}
      FROM pengajar p
+     JOIN users u ON u.id = p.user_id
      LEFT JOIN cabang c ON c.id = p.cabang_id
      ORDER BY p.id`,
   );
@@ -1303,23 +1688,41 @@ app.post('/api/pengajar', async (req, res) => {
   const connection = await db.getConnection();
 
   let transactionStarted = false;
+  let lockAcquired = false;
   let id;
 
   try {
     await connection.beginTransaction();
     transactionStarted = true;
 
-    const [result] = await connection.execute(
-      `INSERT INTO pengajar (nama, no_hp, cabang_id)
-       VALUES (?, ?, ?)`,
-      [
-        pengajar.nama,
-        pengajar.noHp,
-        pengajar.cabangId,
-      ],
+    const [lockRows] = await connection.execute(
+      'SELECT GET_LOCK(?, 5) AS acquired',
+      [USER_ID_LOCK],
     );
 
-    id = result.insertId;
+    if (Number(lockRows[0].acquired) !== 1) {
+      throw httpError(503, 'Nomor akun sedang digunakan. Silakan coba lagi.');
+    }
+
+    lockAcquired = true;
+    const userId = await nextUserId(connection, 'pengajar');
+    const pengajarId = await nextProfileId(connection, 'pengajar');
+    const username = `${pengajar.nama.trim().toLowerCase()}-${Date.now().toString().slice(-4)}`;
+    const passwordHash = await bcrypt.hash('pengajar123', 10);
+
+    await connection.execute(
+      `INSERT INTO users (id, username, password, role, nama, kontak)
+       VALUES (?, ?, ?, 'pengajar', ?, ?)`,
+      [userId, username, passwordHash, pengajar.nama, pengajar.noHp],
+    );
+
+    const [result] = await connection.execute(
+      `INSERT INTO pengajar (id, user_id, cabang_id)
+       VALUES (?, ?, ?)`,
+      [pengajarId, userId, pengajar.cabangId],
+    );
+
+    id = result.insertId || pengajarId;
 
     await assignKelasToPengajar(
       connection,
@@ -1344,6 +1747,9 @@ app.post('/api/pengajar', async (req, res) => {
 
     throw error;
   } finally {
+    if (lockAcquired) {
+      await connection.execute('SELECT RELEASE_LOCK(?)', [USER_ID_LOCK]);
+    }
     connection.release();
   }
 
@@ -1362,7 +1768,7 @@ app.put('/api/pengajar/:id', async (req, res) => {
     transactionStarted = true;
 
     const [rows] = await connection.execute(
-      'SELECT id FROM pengajar WHERE id = ? FOR UPDATE',
+      'SELECT id, user_id FROM pengajar WHERE id = ? FOR UPDATE',
       [id],
     );
 
@@ -1371,15 +1777,17 @@ app.put('/api/pengajar/:id', async (req, res) => {
     }
 
     await connection.execute(
-      `UPDATE pengajar
-       SET nama = ?, no_hp = ?, cabang_id = ?
+      `UPDATE users
+       SET nama = ?, kontak = ?
        WHERE id = ?`,
-      [
-        pengajar.nama,
-        pengajar.noHp,
-        pengajar.cabangId,
-        id,
-      ],
+      [pengajar.nama, pengajar.noHp, rows[0].user_id],
+    );
+
+    await connection.execute(
+      `UPDATE pengajar
+       SET cabang_id = ?
+       WHERE id = ?`,
+      [pengajar.cabangId, id],
     );
 
     await assignKelasToPengajar(
@@ -1435,6 +1843,7 @@ app.get('/api/kelas', async (req, res) => {
     `SELECT ${KELAS_COLUMNS}
      FROM kelas k
      LEFT JOIN pengajar p ON p.id = k.pengajar_id
+     LEFT JOIN users pu ON pu.id = p.user_id
      LEFT JOIN cabang c ON c.id = k.cabang_id
      ORDER BY k.id`,
   );
@@ -1583,10 +1992,11 @@ app.put('/api/raport/catatan', async (req, res) => {
     }
 
     const [santriRows] = await connection.execute(
-      `SELECT COALESCE(p.nama, 'Belum ditentukan') AS pengajar
+      `SELECT COALESCE(pu.nama, 'Belum ditentukan') AS pengajar
        FROM santri s
        LEFT JOIN kelas k ON k.id = s.kelas_id
        LEFT JOIN pengajar p ON p.id = k.pengajar_id
+       LEFT JOIN users pu ON pu.id = p.user_id
        WHERE s.id = ?
        FOR UPDATE`,
       [payload.nis],
@@ -1968,6 +2378,132 @@ const autentikasiAdmin = (req, res, next) => {
   }
 };
 
+app.post('/api/users', autentikasiAdmin, async (req, res, next) => {
+  const { nama, username, email, kontak, password, role } = req.body || {};
+  const namaBersih = typeof nama === 'string' ? nama.trim() : '';
+  const usernameBersih = typeof username === 'string' ? username.trim() : '';
+  const emailBersih = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const kontakBersih = typeof kontak === 'string' ? kontak.trim() : '';
+  const roleBersih = typeof role === 'string' ? role.trim().toLowerCase() : '';
+
+  if (!['admin', 'pengajar', 'walisantri'].includes(roleBersih)) {
+    throw httpError(400, 'Role akun tidak valid.');
+  }
+
+  if (!namaBersih || !usernameBersih || !emailBersih || !kontakBersih || !password) {
+    throw httpError(400, 'Nama, username, email, kontak, password, dan role wajib diisi.');
+  }
+
+  if (!/^[a-zA-Z0-9._-]{3,50}$/.test(usernameBersih)) {
+    throw httpError(400, 'Username hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.');
+  }
+
+  if (!/^\S+@\S+\.\S+$/.test(emailBersih)) {
+    throw httpError(400, 'Format email tidak valid.');
+  }
+
+  if (!/^[0-9+()\s-]{8,20}$/.test(kontakBersih)) {
+    throw httpError(400, 'Nomor kontak tidak valid.');
+  }
+
+  if (typeof password !== 'string' || password.length < 8) {
+    throw httpError(400, 'Password minimal terdiri dari 8 karakter.');
+  }
+
+  const connection = await db.getConnection();
+  let transactionStarted = false;
+  let lockAcquired = false;
+
+  try {
+    const [existingUsers] = await connection.execute(
+      `SELECT id
+       FROM users
+       WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)
+       LIMIT 1`,
+      [usernameBersih, emailBersih],
+    );
+
+    if (existingUsers.length) {
+      throw httpError(409, 'Username atau email sudah terdaftar.');
+    }
+
+    await connection.beginTransaction();
+    transactionStarted = true;
+
+    const [lockRows] = await connection.execute(
+      'SELECT GET_LOCK(?, 5) AS acquired',
+      [USER_ID_LOCK],
+    );
+
+    if (Number(lockRows[0].acquired) !== 1) {
+      throw httpError(503, 'Nomor akun sedang digunakan. Silakan coba lagi.');
+    }
+
+    lockAcquired = true;
+    const userId = await nextUserId(connection, roleBersih);
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    await connection.execute(
+      `INSERT INTO users
+        (id, username, password, role, nama, email, kontak)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [userId, usernameBersih, passwordHash, roleBersih, namaBersih, emailBersih, kontakBersih],
+    );
+
+    if (roleBersih === 'walisantri') {
+      const waliId = await nextWaliProfileId(connection);
+
+      await connection.execute(
+        `INSERT INTO walisantri (id, user_id, hubungan)
+         VALUES (?, ?, 'Orang Tua')`,
+        [waliId, userId],
+      );
+    }
+
+    if (roleBersih === 'admin') {
+      const adminId = await nextProfileId(connection, 'admin');
+
+      await connection.execute(
+        `INSERT INTO admin (id, user_id, jabatan)
+         VALUES (?, ?, 'Administrator')`,
+        [adminId, userId],
+      );
+    }
+
+    if (roleBersih === 'pengajar') {
+      const pengajarId = await nextProfileId(connection, 'pengajar');
+
+      await connection.execute(
+        `INSERT INTO pengajar (id, user_id, jabatan)
+         VALUES (?, ?, 'Pagi')`,
+        [pengajarId, userId],
+      );
+    }
+
+    await connection.commit();
+
+    return res.status(201).json({
+      message: 'Akun berhasil ditambahkan.',
+      data: {
+        id: userId,
+        username: usernameBersih,
+        role: roleBersih,
+        nama: namaBersih,
+        email: emailBersih,
+        kontak: kontakBersih,
+      },
+    });
+  } catch (error) {
+    if (transactionStarted) await connection.rollback();
+    return next(error);
+  } finally {
+    if (lockAcquired) {
+      await connection.execute('SELECT RELEASE_LOCK(?)', [USER_ID_LOCK]);
+    }
+    connection.release();
+  }
+});
+
 
  // ======================================================
  // ADMIN - PENGAJUAN DAN VERIFIKASI PEMBAYARAN SPP
@@ -2247,6 +2783,7 @@ app.put(
       const [pendaftaranRows] = await connection.execute(
         `SELECT
           id,
+          wali_id AS waliId,
           nama_santri AS nama,
           tempat_lahir AS tempatLahir,
           tanggal_lahir AS tanggalLahir,
@@ -2283,6 +2820,18 @@ app.put(
         );
       }
 
+      const [waliRows] = await connection.execute(
+        `SELECT id
+         FROM walisantri
+         WHERE user_id = ?
+         LIMIT 1`,
+        [pendaftaran.waliId],
+      );
+
+      if (!waliRows[0]) {
+        throw httpError(409, "Akun wali belum memiliki profil wali santri.");
+      }
+
       // Pastikan kelas berasal dari cabang pendaftaran.
       const kelas = await getKelasForSantri(
         connection,
@@ -2304,6 +2853,7 @@ app.put(
         ...pendaftaran,
         kelasId,
         status: "Aktif",
+        walisantriId: waliRows[0].id,
       };
 
       // Masukkan santri ke tabel santri.
@@ -2322,9 +2872,10 @@ app.put(
             kontak,
             alamat,
             cabang_id,
-            kelas_id
+            kelas_id,
+            walisantri_id
           )
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           nisBaru,
           ...santriValues(santri, kelas.waktu),
@@ -2481,6 +3032,23 @@ app.post(
       await assertSantriNotWaitingList(santriId);
       await validateTahunSpp(tahunAjaran);
 
+      const [santriRows] = await db.execute(
+        'SELECT created_at FROM santri WHERE id = ? LIMIT 1',
+        [santriId],
+      );
+      const jumlahBulan = hitungJumlahBulanSpp(
+        santriRows[0]?.created_at,
+        tahunAjaran,
+        semester,
+      );
+
+      if (!jumlahBulan) {
+        throw httpError(
+          409,
+          'Belum ada bulan SPP yang dapat ditagihkan pada semester ini.',
+        );
+      }
+
       const [pengajuanSebelumnya] = await db.execute(
         `SELECT id, status
          FROM pengajuan_pembayaran_spp
@@ -2510,11 +3078,12 @@ app.post(
             bukti_transfer,
             status
           )
-         VALUES (?, ?, ?, 300000, 'Transfer Bank', ?, 'Menunggu Verifikasi')`,
+         VALUES (?, ?, ?, ?, 'Transfer Bank', ?, 'Menunggu Verifikasi')`,
         [
           santriId,
           tahunAjaran,
           semester,
+          jumlahBulan * NOMINAL_SPP_PER_BULAN,
           req.file.filename
         ]
       );
@@ -2691,7 +3260,7 @@ app.post("/api/pendaftaran-santri", autentikasiPendaftaran, async (req, res) => 
         tempatLahir.trim(),
         tanggalLahir,
         sekolah.trim(),
-        namaAyah.trim(),
+        req.user.nama.trim(),
         namaIbu.trim(),
         nomorHandphone.trim(),
         alamatTempatTinggal.trim(),

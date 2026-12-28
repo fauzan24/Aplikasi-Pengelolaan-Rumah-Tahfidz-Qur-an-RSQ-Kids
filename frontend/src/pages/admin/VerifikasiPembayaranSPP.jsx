@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  Close,
+  RefreshOutlined,
+  Search,
+  VisibilityOutlined,
+} from "@mui/icons-material";
+import {
   Alert,
   Avatar,
   Box,
@@ -25,6 +31,7 @@ import {
 } from "@mui/material";
 
 import LayoutAdmin from "../../components/admin/LayoutAdmin";
+import PaginasiTabel, { usePaginasi } from "../../components/PaginasiTabel";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -267,6 +274,8 @@ export default function VerifikasiPembayaranSPP({
     return cocokKataKunci && cocokStatus;
   });
 
+  const paginasi = usePaginasi(dataTampil);
+
   const jumlahMenunggu = dataPengajuan.filter(
     (item) => getStatus(item.status).label === "Menunggu"
   ).length;
@@ -285,44 +294,46 @@ export default function VerifikasiPembayaranSPP({
       onNavigate={onNavigate}
       onLogout={onLogout}
     >
-      <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: "#faf8f3", minHeight: "100%" }}>
-        <Box
+      <Stack
+        spacing={{ xs: 2.5, md: 3 }}
+        sx={{ width: "100%", maxWidth: 1280, mx: "auto", pb: 4 }}
+      >
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          spacing={2}
           sx={{
-            display: "flex",
+            alignItems: { sm: "center" },
             justifyContent: "space-between",
-            alignItems: { xs: "flex-start", sm: "center" },
-            flexDirection: { xs: "column", sm: "row" },
-            gap: 2,
-            mb: 3,
           }}
         >
           <Box>
             <Typography
               variant="h5"
-              sx={{ fontWeight: 700, color: "#30442e" }}
+              sx={{ fontWeight: 800, color: "text.primary" }}
             >
               Verifikasi Pembayaran SPP
             </Typography>
 
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              Periksa bukti pembayaran dan verifikasi pengajuan dari Wali Santri.
+            <Typography variant="body2" color="text.secondary">
+              Periksa bukti pembayaran dan verifikasi pengajuan dari wali santri.
             </Typography>
           </Box>
 
           <Button
             variant="outlined"
+            startIcon={<RefreshOutlined />}
             onClick={ambilPengajuan}
             disabled={loading}
             sx={{
-              borderColor: "#5c7652",
-              color: "#5c7652",
+              minHeight: 44,
               textTransform: "none",
-              fontWeight: 600,
+              fontWeight: 700,
+              alignSelf: { xs: "stretch", sm: "auto" },
             }}
           >
-            {loading ? "Memuat..." : "Muat Ulang"}
+            {loading ? "Memuat data..." : "Muat ulang"}
           </Button>
-        </Box>
+        </Stack>
 
         {error && (
           <Alert
@@ -349,7 +360,7 @@ export default function VerifikasiPembayaranSPP({
             display: "grid",
             gridTemplateColumns: {
               xs: "1fr",
-              sm: "repeat(3, 1fr)",
+              sm: "repeat(3, minmax(0, 1fr))",
             },
             gap: 2,
             mb: 3,
@@ -376,9 +387,9 @@ export default function VerifikasiPembayaranSPP({
               key={item.label}
               elevation={0}
               sx={{
-                p: 2.5,
-                borderRadius: 2,
-                border: "1px solid #e8e5dc",
+                p: { xs: 2, sm: 2.5 },
+                border: "1px solid",
+                borderColor: "divider",
                 borderLeft: `5px solid ${item.warna}`,
               }}
             >
@@ -388,7 +399,7 @@ export default function VerifikasiPembayaranSPP({
 
               <Typography
                 variant="h4"
-                sx={{ fontWeight: 700, color: item.warna, mt: 1 }}
+                sx={{ fontWeight: 800, color: item.warna, mt: 0.75 }}
               >
                 {item.jumlah}
               </Typography>
@@ -399,65 +410,75 @@ export default function VerifikasiPembayaranSPP({
         <Paper
           elevation={0}
           sx={{
-            p: 2,
-            mb: 2,
-            border: "1px solid #e8e5dc",
-            borderRadius: 2,
+            p: { xs: 2, sm: 2.5 },
+            border: "1px solid",
+            borderColor: "divider",
           }}
         >
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            spacing={2}
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", sm: "minmax(0, 1fr) 220px" },
+              gap: 1.5,
+            }}
           >
             <TextField
               fullWidth
               size="small"
-              label="Cari nama atau ID santri"
               value={kataKunci}
               onChange={(e) => setKataKunci(e.target.value)}
+              placeholder="Cari berdasarkan nama atau ID santri..."
+              aria-label="Cari berdasarkan nama atau ID santri"
+              slotProps={{
+                input: {
+                  startAdornment: <Search fontSize="small" color="action" />,
+                },
+              }}
             />
 
             <TextField
               select
               size="small"
-              label="Status"
+              label="Status pengajuan"
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
               SelectProps={{ native: true }}
-              sx={{ minWidth: { sm: 200 } }}
             >
               <option value="Semua">Semua Status</option>
               <option value="Menunggu">Menunggu</option>
               <option value="Diterima">Diterima</option>
               <option value="Ditolak">Ditolak</option>
             </TextField>
-          </Stack>
+          </Box>
         </Paper>
 
         <Paper
           elevation={0}
           sx={{
-            border: "1px solid #e8e5dc",
-            borderRadius: 2,
+            border: "1px solid",
+            borderColor: "divider",
             overflow: "hidden",
           }}
         >
-          <Box sx={{ p: 2, borderBottom: "1px solid #eee" }}>
-            <Typography sx={{ fontWeight: 700, color: "#30442e" }}>
+          <Box sx={{ p: { xs: 2, sm: 2.5 }, borderBottom: "1px solid", borderColor: "divider" }}>
+            <Typography sx={{ fontWeight: 800, color: "text.primary" }}>
               Daftar Pengajuan Pembayaran
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+              {dataTampil.length} pengajuan ditampilkan
             </Typography>
           </Box>
 
           {loading ? (
-            <Box sx={{ py: 7, textAlign: "center" }}>
-              <CircularProgress sx={{ color: "#5c7652" }} />
+            <Box role="status" aria-live="polite" sx={{ py: 7, textAlign: "center" }}>
+              <CircularProgress size={24} />
               <Typography color="text.secondary" sx={{ mt: 2 }}>
                 Memuat data pengajuan...
               </Typography>
             </Box>
           ) : dataTampil.length === 0 ? (
-            <Box sx={{ py: 7, textAlign: "center", px: 2 }}>
-              <Typography sx={{ fontWeight: 600, color: "#555" }}>
+            <Box role="status" sx={{ py: 7, textAlign: "center", px: 2 }}>
+              <Typography sx={{ fontWeight: 700, color: "text.primary" }}>
                 Belum ada pengajuan pembayaran
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
@@ -465,22 +486,29 @@ export default function VerifikasiPembayaranSPP({
               </Typography>
             </Box>
           ) : (
-            <TableContainer sx={{ overflowX: "auto" }}>
-              <Table>
+            <>
+              <TableContainer sx={{ overflowX: "auto" }}>
+              <Table sx={{ minWidth: 980 }}>
                 <TableHead>
-                  <TableRow sx={{ bgcolor: "#f5f4ef" }}>
-                    <TableCell sx={{ fontWeight: 700 }}>Santri</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Periode</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Nominal</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Tanggal</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Bukti</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Aksi</TableCell>
+                  <TableRow>
+                    {["Santri", "Periode", "Nominal", "Tanggal", "Bukti", "Status", "Aksi"].map((label) => (
+                      <TableCell
+                        key={label}
+                        sx={{
+                          fontWeight: 800,
+                          color: "text.secondary",
+                          fontSize: "0.75rem",
+                          letterSpacing: "0.04em",
+                        }}
+                      >
+                        {label}
+                      </TableCell>
+                    ))}
                   </TableRow>
                 </TableHead>
 
                 <TableBody>
-                  {dataTampil.map((item) => {
+                  {paginasi.pagedItems.map((item) => {
                     const status = getStatus(item.status);
 
                     return (
@@ -538,12 +566,12 @@ export default function VerifikasiPembayaranSPP({
                           <Button
                             size="small"
                             variant="outlined"
+                            startIcon={<VisibilityOutlined fontSize="small" />}
                             onClick={() => bukaBukti(item.bukti_transfer)}
                             disabled={!item.bukti_transfer}
                             sx={{
+                              minHeight: 40,
                               textTransform: "none",
-                              borderColor: "#5c7652",
-                              color: "#5c7652",
                             }}
                           >
                             Lihat Bukti
@@ -571,9 +599,8 @@ export default function VerifikasiPembayaranSPP({
                                   bukaDialogVerifikasi(item, "Diterima")
                                 }
                                 sx={{
-                                  bgcolor: "#5c7652",
+                                  minHeight: 40,
                                   textTransform: "none",
-                                  "&:hover": { bgcolor: "#405a39" },
                                 }}
                               >
                                 Terima
@@ -586,7 +613,7 @@ export default function VerifikasiPembayaranSPP({
                                 onClick={() =>
                                   bukaDialogVerifikasi(item, "Ditolak")
                                 }
-                                sx={{ textTransform: "none" }}
+                                sx={{ minHeight: 40, textTransform: "none" }}
                               >
                                 Tolak
                               </Button>
@@ -603,6 +630,17 @@ export default function VerifikasiPembayaranSPP({
                 </TableBody>
               </Table>
             </TableContainer>
+            <PaginasiTabel
+              count={dataTampil.length}
+              page={paginasi.page}
+              rowsPerPage={paginasi.rowsPerPage}
+              onPageChange={paginasi.setPage}
+              onRowsPerPageChange={(rows) => {
+                paginasi.setRowsPerPage(rows);
+                paginasi.setPage(0);
+              }}
+            />
+            </>
           )}
         </Paper>
 
@@ -613,7 +651,7 @@ export default function VerifikasiPembayaranSPP({
           fullWidth
           maxWidth="sm"
         >
-          <DialogTitle sx={{ fontWeight: 700, color: "#30442e" }}>
+          <DialogTitle sx={{ fontWeight: 800 }}>
             {statusVerifikasi === "Diterima"
               ? "Terima Pembayaran SPP"
               : "Tolak Pembayaran SPP"}
@@ -625,14 +663,14 @@ export default function VerifikasiPembayaranSPP({
                 <Typography variant="body2" color="text.secondary">
                   Santri
                 </Typography>
-                <Typography sx={{ fontWeight: 600, mb: 2 }}>
+                <Typography sx={{ fontWeight: 700, mb: 2 }}>
                   {pengajuanDipilih.namaSantri || "-"}
                 </Typography>
 
                 <Typography variant="body2" color="text.secondary">
                   Periode pembayaran
                 </Typography>
-                <Typography sx={{ fontWeight: 600, mb: 2 }}>
+                <Typography sx={{ fontWeight: 700, mb: 2 }}>
                   Semester {pengajuanDipilih.semester || "-"} (
                   {pengajuanDipilih.tahun_ajaran || "-"})
                 </Typography>
@@ -641,7 +679,7 @@ export default function VerifikasiPembayaranSPP({
                   Total pembayaran
                 </Typography>
                 <Typography
-                  sx={{ fontWeight: 700, color: "#30442e", mb: 2 }}
+                  sx={{ fontWeight: 800, color: "primary.main", mb: 2 }}
                 >
                   {formatRupiah(pengajuanDipilih.nominal)}
                 </Typography>
@@ -677,11 +715,11 @@ export default function VerifikasiPembayaranSPP({
             )}
           </DialogContent>
 
-          <DialogActions sx={{ p: 2 }}>
+          <DialogActions sx={{ px: 3, pb: 2 }}>
             <Button
               onClick={tutupDialogVerifikasi}
               disabled={prosesVerifikasi}
-              sx={{ color: "#666", textTransform: "none" }}
+              sx={{ textTransform: "none" }}
             >
               Batal
             </Button>
@@ -693,15 +731,8 @@ export default function VerifikasiPembayaranSPP({
                 prosesVerifikasi ||
                 (statusVerifikasi === "Ditolak" && !catatanAdmin.trim())
               }
-              sx={{
-                bgcolor:
-                  statusVerifikasi === "Diterima" ? "#5c7652" : "#c65b55",
-                textTransform: "none",
-                "&:hover": {
-                  bgcolor:
-                    statusVerifikasi === "Diterima" ? "#405a39" : "#a94440",
-                },
-              }}
+              color={statusVerifikasi === "Diterima" ? "primary" : "error"}
+              sx={{ textTransform: "none" }}
             >
               {prosesVerifikasi
                 ? "Memproses..."
@@ -724,13 +755,17 @@ export default function VerifikasiPembayaranSPP({
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
-              fontWeight: 700,
-              color: "#30442e",
+              fontWeight: 800,
+              color: "text.primary",
             }}
           >
             Bukti Pembayaran
-            <IconButton onClick={() => setDialogBukti(false)} size="small">
-              ×
+            <IconButton
+              onClick={() => setDialogBukti(false)}
+              size="small"
+              aria-label="Tutup bukti pembayaran"
+            >
+              <Close fontSize="small" />
             </IconButton>
           </DialogTitle>
 
@@ -763,7 +798,7 @@ export default function VerifikasiPembayaranSPP({
             </Button>
           </DialogActions>
         </Dialog>
-      </Box>
+      </Stack>
     </LayoutAdmin>
   );
 }

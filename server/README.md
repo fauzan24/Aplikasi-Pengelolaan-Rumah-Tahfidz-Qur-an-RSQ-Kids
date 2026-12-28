@@ -22,4 +22,6 @@ Raport scores are read directly from `nilai_santri`; missing development notes a
 
 Attendance uses `GET /api/absensi?tahunAjaran=YYYY/YYYY&semester=Ganjil|Genap` to read active santri records, and `PUT /api/absensi` to save a status for a date. A student can have one status per date, and saving again updates that date. Only the active academic period can be changed. Run `migrations/009_absensi_santri.sql` on existing databases; new databases include the table in `db_tahfidz_rsq.sql`.
 
+Wali Santri accounts can register through `POST /api/register/walisantri` before registering a student. Run `migrations/010_walisantri_registration.sql` on legacy databases so the `kontak`, `walisantri`, and `santri.walisantri_id` fields used by the registration flow exist.
+
 The API listens on port `5000` by default. Set `FRONTEND_ORIGIN` to one or more comma-separated origins if the frontend is served from a different origin. In non-production mode, localhost and 127.0.0.1 development origins are also allowed.

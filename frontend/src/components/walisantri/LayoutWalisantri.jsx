@@ -22,22 +22,43 @@ import {
   Person,
 } from "@mui/icons-material";
 
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import SidebarWalisantri from "./SidebarWalisantri";
+import WaliRegistrationStatusBanner from "./WaliRegistrationStatusBanner";
 
 export default function LayoutWalisantri({
   pengguna,
   onLogout,
   children,
 }) {
+  const [statusPendaftaran, setStatusPendaftaran] = useState("loading");
   const theme = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
   const isMobile = useMediaQuery("(max-width:900px)");
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileAnchor, setProfileAnchor] = useState(null);
 
   const namaUser = pengguna?.nama || "Bapak Ahmad";
+  const halamanPendaftaran = location.pathname === "/walisantri/pendaftaran";
+  const halamanProfil = location.pathname === "/walisantri/profil";
+  const halamanRiwayat = location.pathname === "/walisantri/riwayat-pendaftaran";
+  const statusMemblokir = [
+    "belum",
+    "menunggu",
+    "ditolak",
+    "sinkronisasi",
+    "error",
+  ].includes(statusPendaftaran);
+  const tampilkanStatusLoading = statusPendaftaran === "loading";
+  const sembunyikanKonten =
+    statusMemblokir &&
+    !(
+      halamanProfil ||
+      halamanRiwayat ||
+      (halamanPendaftaran && ["belum", "ditolak", "error"].includes(statusPendaftaran))
+    );
 
   const inisial = namaUser
     .split(" ")
@@ -281,7 +302,31 @@ export default function LayoutWalisantri({
             overflowY: "auto",
           }}
         >
-          {children}
+          <WaliRegistrationStatusBanner
+            pengguna={pengguna}
+            onStatusChange={setStatusPendaftaran}
+          />
+          {tampilkanStatusLoading ? (
+            <Box
+              role="status"
+              sx={{
+                width: "100%",
+                maxWidth: 980,
+                mx: "auto",
+                py: { xs: 3, md: 5 },
+                textAlign: "center",
+              }}
+            >
+              <Typography variant="h6" sx={{ fontWeight: 800 }}>
+                Memeriksa status pendaftaran...
+              </Typography>
+              <Typography color="text.secondary" sx={{ mt: 1, maxWidth: 620, mx: "auto" }}>
+                Mohon tunggu sebentar. Status pendaftaran sedang dimuat.
+              </Typography>
+            </Box>
+          ) : sembunyikanKonten ? null : (
+            children
+          )}
         </Box>
       </Box>
     </Box>

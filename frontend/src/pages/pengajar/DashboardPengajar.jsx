@@ -39,6 +39,7 @@ import {
 import { useNavigate } from "react-router-dom";
 
 import LayoutPengajar from "../../components/pengajar/LayoutPengajar";
+import PaginasiTabel, { usePaginasi } from "../../components/PaginasiTabel";
 
 import { useNilai } from "../../context/NilaiContext";
 import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
@@ -481,6 +482,8 @@ export default function DashboardPengajar({
     filterKelas,
     filterStatus,
   ]);
+
+  const paginasi = usePaginasi(dataTampil);
 
   // =====================================================
   // UNDUH REKAP CSV
@@ -975,10 +978,10 @@ export default function DashboardPengajar({
                 md: "row",
               }}
               spacing={2}
-              alignItems={{
-                md: "center",
+              sx={{
+                alignItems: { md: "center" },
+                justifyContent: "space-between",
               }}
-              justifyContent="space-between"
             >
               <Box>
                 <Typography
@@ -1119,7 +1122,7 @@ export default function DashboardPengajar({
                     </TableCell>
                   </TableRow>
                 ) : dataTampil.length > 0 ? (
-                  dataTampil.map((item, idx) => {
+                  paginasi.pagedItems.map((item, idx) => {
                     const lengkap = isLengkap(item);
 
                     const avg = hitungRataRata(item);
@@ -1156,7 +1159,7 @@ export default function DashboardPengajar({
                           <Stack
                             direction="row"
                             spacing={1.5}
-                            alignItems="center"
+                            sx={{ alignItems: "center" }}
                           >
                             <Avatar
                               sx={{
@@ -1291,6 +1294,16 @@ export default function DashboardPengajar({
               </TableBody>
             </Table>
           </TableContainer>
+          <PaginasiTabel
+            count={dataTampil.length}
+            page={paginasi.page}
+            rowsPerPage={paginasi.rowsPerPage}
+            onPageChange={paginasi.setPage}
+            onRowsPerPageChange={(rows) => {
+              paginasi.setRowsPerPage(rows);
+              paginasi.setPage(0);
+            }}
+          />
 
           {/* FOOTER */}
           <Box

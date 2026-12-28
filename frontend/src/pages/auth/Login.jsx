@@ -34,19 +34,23 @@ const Login = ({ onLogin }) => {
   const [showPassword, setShowPassword] = useState(false);
 
   const [formData, setFormData] = useState({
+    nama: "",
     username: "",
     email: "",
+    kontak: "",
     password: "",
     rememberMe: false,
   });
 
   const [loginError, setLoginError] = useState("");
+  const [loginMessage, setLoginMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
   const handleChange = (event) => {
     const { name, value, checked, type } = event.target;
 
     setLoginError("");
+    setLoginMessage("");
 
     setFormData((previous) => ({
       ...previous,
@@ -60,17 +64,65 @@ const Login = ({ onLogin }) => {
 
     if (isRegister) {
       if (
+        !formData.nama.trim() ||
         !formData.username.trim() ||
         !formData.email.trim() ||
+        !formData.kontak.trim() ||
         !formData.password
       ) {
         setLoginError("Semua data pendaftaran wajib diisi!");
         return;
       }
 
-      setLoginError(
-        "Fitur pendaftaran belum terhubung ke database."
-      );
+      try {
+        setIsLoading(true);
+        setLoginError("");
+        setLoginMessage("");
+
+        const response = await fetch(`${API_URL}/register/walisantri`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            nama: formData.nama.trim(),
+            username: formData.username.trim(),
+            email: formData.email.trim(),
+            kontak: formData.kontak.trim(),
+            password: formData.password,
+          }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "Registrasi gagal.");
+        }
+
+        setIsRegister(false);
+        setFormData((previous) => ({
+          ...previous,
+          nama: "",
+          username: "",
+          email: "",
+          kontak: "",
+          password: "",
+          rememberMe: false,
+        }));
+        setLoginMessage(
+          data.message ||
+            "Registrasi berhasil. Silakan menunggu Admin menghubungkan akun dengan data santri."
+        );
+      } catch (error) {
+        setLoginError(
+          error.message === "Failed to fetch"
+            ? "Tidak dapat terhubung ke server."
+            : error.message
+        );
+      } finally {
+        setIsLoading(false);
+      }
+
       return;
     }
 
@@ -114,23 +166,6 @@ const Login = ({ onLogin }) => {
       if (!akun.role) {
         throw new Error(
           "Informasi role pengguna tidak ditemukan."
-        );
-      }
-
-      // CEK HUBUNGAN AKUN WALI DENGAN SANTRI
-      if (
-        akun.role === "walisantri" &&
-        (akun.santriId === null ||
-          akun.santriId === undefined ||
-          akun.santriId === "")
-      ) {
-        console.error(
-          "Akun wali belum memiliki santriId:",
-          akun
-        );
-
-        throw new Error(
-          "Akun Wali Santri belum terhubung dengan data santri. Hubungi Admin untuk menghubungkan akun dengan santri."
         );
       }
 
@@ -296,8 +331,8 @@ const Login = ({ onLogin }) => {
           sx={{
             width: { xs: "100%", sm: "86%" },
             position: "relative",
-            height: { xs: "auto", sm: 600, md: 620 },
-            minHeight: { xs: 0, sm: 600, md: 620 },
+            height: { xs: "auto", sm: isRegister ? 700 : 600, md: isRegister ? 720 : 620 },
+            minHeight: { xs: 0, sm: isRegister ? 700 : 600, md: isRegister ? 720 : 620 },
             display: { xs: "flex", sm: "block" },
             flexDirection: "column",
             overflow: "hidden",
@@ -390,7 +425,7 @@ const Login = ({ onLogin }) => {
                 }}
               >
                 {isRegister
-                  ? "Silakan lengkapi data untuk membuat akun santri."
+                  ? "Silakan lengkapi data untuk membuat akun Wali Santri."
                   : "Siap untuk pengalaman baru? Yuk, mulai jelajahi dunia ceria belajar Al-Qur'an bersama para asatidz dan teman sebaya!"}
               </Typography>
             </Box>
@@ -488,7 +523,7 @@ const Login = ({ onLogin }) => {
                 }}
               >
                 {isRegister
-                  ? "Lengkapi data berikut untuk membuat akun santri."
+                  ? "Lengkapi data berikut untuk membuat akun Wali Santri."
                   : "Silakan masukkan nama pengguna dan kata sandi Anda untuk mengakses kelas."}
               </Typography>
 
@@ -504,6 +539,44 @@ const Login = ({ onLogin }) => {
                   Akun demo: admin / admin123 (Admin), pengajar /
                   pengajar123 (Pengajar), wali / wali123 (Wali Santri).
                 </Typography>
+              )}
+
+              {isRegister && (
+                <>
+                  <Typography
+                    component="label"
+                    htmlFor="nama"
+                    sx={{
+                      display: "block",
+                      mb: 0.65,
+                      color: "#46594A",
+                      fontSize: 13,
+                      fontWeight: 800,
+                    }}
+                  >
+                    NAMA LENGKAP
+                  </Typography>
+
+                  <TextField
+                    id="nama"
+                    fullWidth
+                    name="nama"
+                    autoComplete="name"
+                    placeholder="Contoh: Bapak Ahmad"
+                    value={formData.nama}
+                    onChange={handleChange}
+                    size="small"
+                    sx={{
+                      mb: 2.25,
+                      "& .MuiOutlinedInput-root": {
+                        height: 48,
+                        borderRadius: 2,
+                        backgroundColor: "#FFFFFF",
+                      },
+                      "& input": { fontSize: 12, py: 1.15 },
+                    }}
+                  />
+                </>
               )}
 
               <Typography
@@ -601,6 +674,41 @@ const Login = ({ onLogin }) => {
                       },
                     }}
                   />
+
+                  <Typography
+                    component="label"
+                    htmlFor="kontak"
+                    sx={{
+                      display: "block",
+                      mb: 0.65,
+                      color: "#46594A",
+                      fontSize: 13,
+                      fontWeight: 800,
+                    }}
+                  >
+                    NOMOR KONTAK
+                  </Typography>
+
+                  <TextField
+                    id="kontak"
+                    fullWidth
+                    name="kontak"
+                    type="tel"
+                    autoComplete="tel"
+                    placeholder="Contoh: 081234567890"
+                    value={formData.kontak}
+                    onChange={handleChange}
+                    size="small"
+                    sx={{
+                      mb: 2.25,
+                      "& .MuiOutlinedInput-root": {
+                        height: 48,
+                        borderRadius: 2,
+                        backgroundColor: "#FFFFFF",
+                      },
+                      "& input": { fontSize: 12, py: 1.15 },
+                    }}
+                  />
                 </>
               )}
 
@@ -684,6 +792,21 @@ const Login = ({ onLogin }) => {
                   }}
                 >
                   {loginError}
+                </Typography>
+              )}
+
+              {loginMessage && (
+                <Typography
+                  role="status"
+                  sx={{
+                    mt: 0.5,
+                    mb: 1,
+                    color: "#2E6F40",
+                    fontSize: 11,
+                    lineHeight: 1.5,
+                  }}
+                >
+                  {loginMessage}
                 </Typography>
               )}
 

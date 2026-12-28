@@ -93,9 +93,8 @@ export default function LandingPage() {
             {/* LOGO */}
             <Stack
               direction="row"
-              alignItems="center"
               spacing={1.5}
-              sx={{ flexShrink: 0 }}
+              sx={{ flexShrink: 0, alignItems: "center" }}
             >
               <Box
                 sx={{
@@ -123,7 +122,7 @@ export default function LandingPage() {
 
             {/* MENU DESKTOP */}
             {!isMobile && (
-              <Stack direction="row" spacing={2} alignItems="center">
+            <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
                 {[
                   ["Beranda", "#beranda"],
                   ["Tentang Kami", "#tentang"],
@@ -467,7 +466,7 @@ export default function LandingPage() {
             <Typography
               color={abu}
               fontSize={14}
-              lineHeight={1.9}
+              sx={{ lineHeight: 1.9 }}
             >
               Rumah Sahabat Qur'an - Kids hadir sebagai tempat
               pembelajaran Al-Qur'an bagi anak-anak dengan suasana
@@ -550,7 +549,7 @@ export default function LandingPage() {
                 <Typography
                   color={abu}
                   fontSize={13}
-                  lineHeight={1.8}
+                  sx={{ lineHeight: 1.8 }}
                 >
                   {item.desc}
                 </Typography>
@@ -569,7 +568,7 @@ export default function LandingPage() {
         }}
       >
         <Container maxWidth="lg">
-          <Box textAlign="center" mb={5}>
+          <Box sx={{ textAlign: "center", mb: 5 }}>
             <Typography
               color={hijau}
               fontWeight={800}
@@ -652,7 +651,7 @@ export default function LandingPage() {
                 <Typography
                   fontSize={12}
                   color={abu}
-                  lineHeight={1.8}
+                  sx={{ lineHeight: 1.8 }}
                 >
                   {program.desc}
                 </Typography>
@@ -685,7 +684,7 @@ export default function LandingPage() {
             <Typography
               fontWeight={800}
               fontSize={{ xs: 23, md: 32 }}
-              lineHeight={1.3}
+              sx={{ lineHeight: 1.3 }}
               mb={1.5}
             >
               Mari Tumbuh Bersama Al-Qur'an!
@@ -744,20 +743,22 @@ export default function LandingPage() {
         <Container maxWidth="lg">
           <Stack
             direction={{ xs: "column", md: "row" }}
-            justifyContent="space-between"
-            alignItems="center"
             spacing={2.5}
             sx={{
+              justifyContent: "space-between",
+              alignItems: "center",
               textAlign: { xs: "center", md: "left" },
             }}
           >
             <Box>
               <Stack
                 direction="row"
-                alignItems="center"
-                justifyContent={{ xs: "center", md: "flex-start" }}
                 spacing={1}
                 mb={1}
+                sx={{
+                  alignItems: "center",
+                  justifyContent: { xs: "center", md: "flex-start" },
+                }}
               >
                 <Typography
                   color="#FFFFFF"

@@ -2,9 +2,7 @@
 import { useState } from "react";
 
 import {
-  AccountCircleOutlined,
   AdminPanelSettingsOutlined,
-  CameraAltOutlined,
   LockOutlined,
   SaveOutlined,
   Visibility,
@@ -160,6 +158,14 @@ export default function ProfilAdmin({
     },
   };
 
+  const inisial = profil.nama
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((bagian) => bagian[0])
+    .join("")
+    .toUpperCase();
+
   const LabelInput = ({ children }) => (
     <Typography
       variant="body2"
@@ -221,50 +227,62 @@ export default function ProfilAdmin({
             position: "relative",
             overflow: "hidden",
             boxShadow: "0 10px 30px rgba(30, 75, 42, 0.12)",
+            "&::before": {
+              content: '""',
+              position: "absolute",
+              width: 250,
+              height: 250,
+              right: -72,
+              top: -104,
+              border: "1px solid rgba(255,255,255,0.16)",
+              borderRadius: "50%",
+              pointerEvents: "none",
+            },
+            "&::after": {
+              content: '""',
+              position: "absolute",
+              width: 150,
+              height: 150,
+              left: -54,
+              bottom: -78,
+              border: "1px solid rgba(251,191,36,0.25)",
+              borderRadius: "50%",
+              pointerEvents: "none",
+            },
           }}
         >
           <Stack
-            direction={{ xs: "column", sm: "row" }}
-            spacing={3}
-            alignItems={{ xs: "flex-start", sm: "center" }}
+            direction="column"
+            spacing={2.25}
+            alignItems="center"
+            sx={{
+              position: "relative",
+              zIndex: 1,
+              width: "100%",
+              alignItems: "center",
+              justifyContent: "center",
+              textAlign: "center",
+            }}
           >
-            <Box sx={{ position: "relative" }}>
+            <Box sx={{ position: "relative", display: "flex", justifyContent: "center" }}>
               <Avatar
+                aria-label={`Inisial ${profil.nama}`}
                 sx={{
-                  width: 100,
-                  height: 100,
-                  bgcolor: "#E8F3E9",
+                  width: { xs: 88, sm: 104 },
+                  height: { xs: 88, sm: 104 },
+                  bgcolor: "rgba(255,255,255,0.96)",
                   color: warnaUtama,
-                  border: "4px solid rgba(255,255,255,0.35)",
+                  border: "4px solid rgba(255,255,255,0.45)",
+                  fontSize: { xs: "1.7rem", sm: "2rem" },
+                  fontWeight: 800,
+                  letterSpacing: "0.04em",
                 }}
               >
-                <AccountCircleOutlined sx={{ fontSize: 78 }} />
+                {inisial || "AD"}
               </Avatar>
-
-              <IconButton
-                size="small"
-                aria-label="Ubah foto profil"
-                onClick={() =>
-                  tampilkanPesan(
-                    "Fitur unggah foto dapat ditambahkan berikutnya."
-                  )
-                }
-                sx={{
-                  position: "absolute",
-                  bottom: 0,
-                  right: 0,
-                  bgcolor: "#F59E0B",
-                  color: "#1B2A1E",
-                  "&:hover": {
-                    bgcolor: "#D97706",
-                  },
-                }}
-              >
-                <CameraAltOutlined fontSize="small" />
-              </IconButton>
             </Box>
 
-            <Box>
+            <Box sx={{ textAlign: "center", maxWidth: 620 }}>
               <Typography
                 variant="overline"
                 sx={{
@@ -328,6 +346,11 @@ export default function ProfilAdmin({
           sx={{
             border: "1px solid #E5ECE4",
             borderRadius: "18px",
+            boxShadow: "0 8px 24px rgba(30, 75, 42, 0.05)",
+            transition: "box-shadow 180ms ease, transform 180ms ease",
+            "&:hover": {
+              boxShadow: "0 12px 30px rgba(30, 75, 42, 0.09)",
+            },
           }}
         >
           <CardContent sx={{ p: { xs: 2.5, sm: 3.5 } }}>
@@ -499,6 +522,11 @@ export default function ProfilAdmin({
           sx={{
             border: "1px solid #E5ECE4",
             borderRadius: "18px",
+            boxShadow: "0 8px 24px rgba(30, 75, 42, 0.05)",
+            transition: "box-shadow 180ms ease, transform 180ms ease",
+            "&:hover": {
+              boxShadow: "0 12px 30px rgba(30, 75, 42, 0.09)",
+            },
           }}
         >
           <CardContent sx={{ p: { xs: 2.5, sm: 3.5 } }}>

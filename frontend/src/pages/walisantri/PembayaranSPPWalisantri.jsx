@@ -74,13 +74,11 @@ const DAFTAR_SEMESTER = {
     nama: "Semester Ganjil",
     periode: "Juli - Desember",
     bulan: [7, 8, 9, 10, 11, 12],
-    nominal: 300000,
   },
   Genap: {
     nama: "Semester Genap",
     periode: "Januari - Juni",
     bulan: [1, 2, 3, 4, 5, 6],
-    nominal: 300000,
   },
 };
 
@@ -227,6 +225,17 @@ export default function PembayaranSPPWalisantri({
   const jumlahLunas = riwayatPembayaran.filter(
     (item) => item.status === "Lunas"
   ).length;
+
+  const pembayaranSemester = riwayatPembayaran.filter((item) =>
+    semester === "Ganjil" ? item.bulan >= 7 : item.bulan <= 6
+  );
+  const jumlahBulanSemester = pembayaranSemester.length;
+  const nominalSemester = jumlahBulanSemester * nominalSPP;
+  const periodeTagihan = pembayaranSemester.length
+    ? pembayaranSemester
+        .map((item) => `${item.namaBulan} ${item.tahun}`)
+        .join(", ")
+    : "Tidak ada bulan tagihan";
 
   // =====================================================
   // PENGAJUAN SEMESTER
@@ -394,6 +403,14 @@ export default function PembayaranSPPWalisantri({
       setPesan({
         tipe: "warning",
         teks: "Pengajuan untuk semester ini sudah dikirim.",
+      });
+      return;
+    }
+
+    if (!jumlahBulanSemester) {
+      setPesan({
+        tipe: "warning",
+        teks: "Belum ada bulan SPP yang dapat ditagihkan pada semester ini.",
       });
       return;
     }
@@ -795,7 +812,7 @@ export default function PembayaranSPPWalisantri({
                           </TableCell>
                           <TableCell align="right">
                             <Typography variant="body2" sx={nilaiRincian}>
-                              {informasiSemester.periode}
+                              {periodeTagihan}
                             </Typography>
                           </TableCell>
                         </TableRow>
@@ -808,7 +825,7 @@ export default function PembayaranSPPWalisantri({
                           </TableCell>
                           <TableCell align="right">
                             <Typography variant="body2" sx={nilaiRincian}>
-                              6 Bulan
+                              {jumlahBulanSemester} Bulan
                             </Typography>
                           </TableCell>
                         </TableRow>
@@ -860,8 +877,15 @@ export default function PembayaranSPPWalisantri({
                         <Typography
                           variant="caption"
                           color="text.secondary"
+                          sx={{ display: "none" }}
                         >
                           6 bulan × {formatRupiah(nominalSPP)}
+                        </Typography>
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                        >
+                          {jumlahBulanSemester} bulan x {formatRupiah(nominalSPP)}
                         </Typography>
                       </Box>
 
@@ -874,7 +898,7 @@ export default function PembayaranSPPWalisantri({
                           lineHeight: 1.3,
                         }}
                       >
-                        {formatRupiah(informasiSemester.nominal)}
+                        {formatRupiah(nominalSemester)}
                       </Typography>
                     </Stack>
                   </Box>

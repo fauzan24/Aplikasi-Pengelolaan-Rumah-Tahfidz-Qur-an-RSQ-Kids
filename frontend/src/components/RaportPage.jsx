@@ -39,6 +39,7 @@ import {
   EmojiEventsOutlined,
 } from "@mui/icons-material";
 import { useRaport } from "../context/RaportContext";
+import PaginasiTabel, { usePaginasi } from "./PaginasiTabel";
 import { useCabangSantri } from "../hooks/useCabangSantri";
 import { useKelasCabang } from "../hooks/useKelasCabang";
 import { usePeriodeAkademik } from "../context/PeriodeAkademikContext";
@@ -241,6 +242,8 @@ export default function RaportPage({ Layout, pengguna, ...layoutProps }) {
     filterKelas,
     kelasUntukDitampilkan,
   ]);
+
+  const paginasi = usePaginasi(daftarSantri);
 
   const hitungRataRata = (dataNilai) => {
     const nilaiTerisi = dataNilai.filter(
@@ -467,8 +470,7 @@ export default function RaportPage({ Layout, pengguna, ...layoutProps }) {
                 >
                   <Stack
                     direction="row"
-                    alignItems="center"
-                    sx={{ width: "100%" }}
+                    sx={{ width: "100%", alignItems: "center" }}
                   >
                     <Box sx={{ minWidth: 0, pr: 7 }}>
                       <Typography
@@ -810,7 +812,7 @@ export default function RaportPage({ Layout, pengguna, ...layoutProps }) {
               </TableHead>
 
               <TableBody>
-                {daftarSantri.map((item, idx) => {
+                {paginasi.pagedItems.map((item, idx) => {
                   const avg = hitungRataRata(item.nilai);
 
                   const initials = item.nama
@@ -985,6 +987,16 @@ export default function RaportPage({ Layout, pengguna, ...layoutProps }) {
               </TableBody>
             </Table>
           </TableContainer>
+          <PaginasiTabel
+            count={daftarSantri.length}
+            page={paginasi.page}
+            rowsPerPage={paginasi.rowsPerPage}
+            onPageChange={paginasi.setPage}
+            onRowsPerPageChange={(rows) => {
+              paginasi.setRowsPerPage(rows);
+              paginasi.setPage(0);
+            }}
+          />
 
           <Box
             sx={{
@@ -1251,6 +1263,16 @@ export default function RaportPage({ Layout, pengguna, ...layoutProps }) {
                   </TableBody>
                 </Table>
               </TableContainer>
+          <PaginasiTabel
+            count={daftarSantri.length}
+            page={paginasi.page}
+            rowsPerPage={paginasi.rowsPerPage}
+            onPageChange={paginasi.setPage}
+            onRowsPerPageChange={(rows) => {
+              paginasi.setRowsPerPage(rows);
+              paginasi.setPage(0);
+            }}
+          />
 
               {/* Average Box */}
               <Box

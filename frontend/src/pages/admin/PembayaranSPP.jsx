@@ -32,6 +32,7 @@ import {
 } from "@mui/material";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import LayoutAdmin from "../../components/admin/LayoutAdmin";
+import PaginasiTabel, { usePaginasi } from "../../components/PaginasiTabel";
 import {
   bulanIndonesia,
   buatStatusPembayaran,
@@ -200,6 +201,8 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
 
       return cocokKataKunci && cocokStatus && cocokCabang && cocokKelas;
     });
+
+  const paginasi = usePaginasi(dataTampil);
 
   const pilihPeriode = (key, value) => {
     const params = new URLSearchParams(searchParams);
@@ -414,6 +417,16 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                   </TableBody>
                 </Table>
               </TableContainer>
+              <PaginasiTabel
+                count={dataTampil.length}
+                page={paginasi.page}
+                rowsPerPage={paginasi.rowsPerPage}
+                onPageChange={paginasi.setPage}
+                onRowsPerPageChange={(rows) => {
+                  paginasi.setRowsPerPage(rows);
+                  paginasi.setPage(0);
+                }}
+              />
             </Paper>
           </>
         ) : (
@@ -645,7 +658,7 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                   </TableHead>
                   <TableBody>
                     {dataTampil.length > 0 ? (
-                      dataTampil.map((santri, index) => (
+                      paginasi.pagedItems.map((santri, index) => (
                         <TableRow key={santri.id} hover>
                           <TableCell align="center" sx={{ color: "text.secondary" }}>
                             {index + 1}
@@ -694,6 +707,16 @@ export default function PembayaranSPP({ onNavigate, onLogout }) {
                   </TableBody>
                 </Table>
               </TableContainer>
+              <PaginasiTabel
+                count={dataTampil.length}
+                page={paginasi.page}
+                rowsPerPage={paginasi.rowsPerPage}
+                onPageChange={paginasi.setPage}
+                onRowsPerPageChange={(rows) => {
+                  paginasi.setRowsPerPage(rows);
+                  paginasi.setPage(0);
+                }}
+              />
             </Paper>
           </>
         )}
