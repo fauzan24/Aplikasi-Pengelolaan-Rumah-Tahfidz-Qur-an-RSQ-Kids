@@ -16,6 +16,7 @@ import {
 import {
   Alert,
   Avatar,
+  Autocomplete,
   Box,
   Button,
   Card,
@@ -42,9 +43,11 @@ import {
   TextField,
   Tooltip,
   Typography,
+  createFilterOptions,
 } from "@mui/material";
 
 import LayoutAdmin from "../../components/admin/LayoutAdmin";
+import PaginasiTabel, { usePaginasi } from "../../components/PaginasiTabel";
 import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 import { getCabang } from "../../api/cabang";
 import {
@@ -59,6 +62,7 @@ import {
 } from "../../api/pendaftaranSantri";
 import { useKelasCabang } from "../../hooks/useKelasCabang";
 import { cocokKelasSantri } from "../../utils/kelasFilter";
+import { getUsers } from "../../api/users";
 
 // =====================================================
 // FORM KOSONG
@@ -76,6 +80,14 @@ const buatFormKosong = () => ({
   kontak: "",
   alamat: "",
   cabangId: "",
+  walisantriId: "",
+});
+
+const filterAkunWali = createFilterOptions({
+  stringify: (akun) =>
+    [akun.nama, akun.id, akun.username, akun.kontak]
+      .filter(Boolean)
+      .join(" "),
 });
 
 // =====================================================
@@ -202,6 +214,7 @@ export default function DataSantri({ onNavigate, onLogout }) {
   const [dataSantri, setDataSantri] = useState([]);
   const [dataCabang, setDataCabang] = useState([]);
   const [dataPendaftaran, setDataPendaftaran] = useState([]);
+  const [dataWali, setDataWali] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [loadingPendaftaran, setLoadingPendaftaran] = useState(true);
@@ -368,6 +381,30 @@ export default function DataSantri({ onNavigate, onLogout }) {
     return () => controller.abort();
   }, [muatDataCabang]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+
+    getUsers(controller.signal)
+      .then((hasil) => {
+        setDataWali(
+          (Array.isArray(hasil) ? hasil : []).filter(
+            (akun) => akun.role === "walisantri" && akun.walisantriId,
+          ),
+        );
+      })
+      .catch((error) => {
+        if (error.name !== "AbortError") {
+          setToast({
+            open: true,
+            message: error.message || "Daftar akun wali gagal dimuat.",
+            severity: "error",
+          });
+        }
+      });
+
+    return () => controller.abort();
+  }, []);
+
   // =====================================================
   // DATA RINGKAS
   // =====================================================
@@ -526,6 +563,8 @@ export default function DataSantri({ onNavigate, onLogout }) {
     ...barisPendaftaran,
   ];
 
+  const paginasi = usePaginasi(dataTampil);
+
   // =====================================================
   // FORM TAMBAH SANTRI
   // =====================================================
@@ -560,6 +599,7 @@ export default function DataSantri({ onNavigate, onLogout }) {
       kontak: santri.kontak || "",
       alamat: santri.alamat || "",
       cabangId: santri.cabangId ? String(santri.cabangId) : "",
+      walisantriId: santri.walisantriId ? String(santri.walisantriId) : "",
     });
 
     setFormErrors({});
@@ -616,6 +656,7 @@ export default function DataSantri({ onNavigate, onLogout }) {
 
     const errors = Object.fromEntries(
       Object.entries(payload)
+        .filter(([field]) => field !== "walisantriId" || !idDiedit)
         .map(([field, value]) => [
           field,
           getFieldError(field, value),
@@ -1260,7 +1301,7 @@ export default function DataSantri({ onNavigate, onLogout }) {
               </Typography>
             ) : (
               <Stack spacing={1.5}>
-                {dataTampil.map((santri) => (
+                {paginasi.pagedItems.map((santri) => (
                   <Paper
                     key={`${santri.isPendaftaran ? "pendaftaran" : "santri"}-${santri.id}`}
                     variant="outlined"
@@ -1455,7 +1496,7 @@ export default function DataSantri({ onNavigate, onLogout }) {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  dataTampil.map((santri, index) => {
+                  paginasi.pagedItems.map((santri, index) => {
                     const isPendaftaran = Boolean(santri.isPendaftaran);
                     const isAktif = santri.status === "Aktif";
 
@@ -1632,6 +1673,17 @@ export default function DataSantri({ onNavigate, onLogout }) {
               </TableBody>
             </Table>
           </TableContainer>
+
+          <PaginasiTabel
+            count={dataTampil.length}
+            page={paginasi.page}
+            rowsPerPage={paginasi.rowsPerPage}
+            onPageChange={paginasi.setPage}
+            onRowsPerPageChange={(rows) => {
+              paginasi.setRowsPerPage(rows);
+              paginasi.setPage(0);
+            }}
+          />
 
           {/* FOOTER */}
 
@@ -1903,6 +1955,50 @@ export default function DataSantri({ onNavigate, onLogout }) {
                   onChange={(event) =>
                     ubahField("kontak", event.target.value)
                   }
+                />
+
+                <Autocomplete
+                  fullWidth
+                  required={!idDiedit}
+                  options={dataWali}
+                  value={
+                    dataWali.find(
+                      (akun) => String(akun.walisantriId) === form.walisantriId,
+                    ) || null
+                  }
+                  filterOptions={filterAkunWali}
+                  getOptionLabel={(akun) =>
+                    akun ? `${akun.nama} (${akun.id})` : ""
+                  }
+                  isOptionEqualToValue={(option, value) =>
+                    option.walisantriId === value.walisantriId
+                  }
+                  onChange={(_, akun) =>
+                    ubahField(
+                      "walisantriId",
+                      akun ? String(akun.walisantriId) : "",
+                    )
+                  }
+                  disabled={saving || !dataWali.length}
+                  noOptionsText="Akun wali tidak ditemukan"
+                  clearText="Hapus pilihan"
+                  openText="Buka daftar akun wali"
+                  closeText="Tutup daftar akun wali"
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      required={!idDiedit}
+                      label="Terhubung ke Akun Wali"
+                      placeholder="Cari nama, ID, username, atau kontak"
+                      error={Boolean(formErrors.walisantriId)}
+                      helperText={
+                        formErrors.walisantriId ||
+                        (!dataWali.length
+                          ? "Belum ada akun wali yang tersedia."
+                          : "Ketik untuk mencari akun wali berdasarkan nama, ID, username, atau kontak.")
+                      }
+                    />
+                  )}
                 />
 
                 <TextField

@@ -31,6 +31,7 @@ import {
 import { useNavigate } from "react-router-dom";
 
 import LayoutPengajar from "../../components/pengajar/LayoutPengajar";
+import PaginasiTabel, { usePaginasi } from "../../components/PaginasiTabel";
 import { useNilai } from "../../context/NilaiContext";
 import { getKelas } from "../../api/kelas";
 import { getSantri } from "../../api/santri";
@@ -231,6 +232,8 @@ console.table(
       return cocokSearch && cocokStatus;
     });
   }, [santriKelas, search, filterStatus]);
+
+  const paginasi = usePaginasi(santriDitampilkan);
 
   // Ikon berdasarkan waktu kelas
   const pilihIkon = (waktu) => {
@@ -629,7 +632,7 @@ console.table(
 
                 <TableBody>
                   {santriDitampilkan.length > 0 ? (
-                    santriDitampilkan.map((item, idx) => {
+                    paginasi.pagedItems.map((item, idx) => {
                       const status = cekStatus(item);
                       const isOk = status === "Lengkap";
                       const avg = hitungRataRata(item);
@@ -786,6 +789,16 @@ console.table(
                 </TableBody>
               </Table>
             </TableContainer>
+            <PaginasiTabel
+              count={santriDitampilkan.length}
+              page={paginasi.page}
+              rowsPerPage={paginasi.rowsPerPage}
+              onPageChange={paginasi.setPage}
+              onRowsPerPageChange={(rows) => {
+                paginasi.setRowsPerPage(rows);
+                paginasi.setPage(0);
+              }}
+            />
 
             {/* Footer Tabel */}
             <Box

@@ -27,6 +27,7 @@ import {
   useTheme,
 } from "@mui/material";
 import LayoutWalisantri from "../../components/walisantri/LayoutWalisantri";
+import PaginasiTabel, { usePaginasi } from "../../components/PaginasiTabel";
 import { useProgresBelajar } from "../../context/ProgresBelajarContext";
 import { getSantri } from "../../api/santri";
 import {
@@ -165,6 +166,8 @@ export default function ProgresBelajarWalisantri({ pengguna, onLogout }) {
     .filter((item) => item.jenis === jenisTerpilih)
     .slice()
     .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+
+  const paginasi = usePaginasi(progresTampil);
 
   const renderHeaderTabel = () => {
     if (isLembarTilawah(jenisTerpilih)) {
@@ -540,7 +543,7 @@ export default function ProgresBelajarWalisantri({ pengguna, onLogout }) {
                     <TableHead>{renderHeaderTabel()}</TableHead>
                     <TableBody>
                       {progresTampil.length ? (
-                        progresTampil.map(renderBaris)
+                        paginasi.pagedItems.map(renderBaris)
                       ) : (
                         <TableRow>
                           <TableCell
@@ -555,6 +558,16 @@ export default function ProgresBelajarWalisantri({ pengguna, onLogout }) {
                     </TableBody>
                   </Table>
                 </TableContainer>
+                <PaginasiTabel
+                  count={progresTampil.length}
+                  page={paginasi.page}
+                  rowsPerPage={paginasi.rowsPerPage}
+                  onPageChange={paginasi.setPage}
+                  onRowsPerPageChange={(rows) => {
+                    paginasi.setRowsPerPage(rows);
+                    paginasi.setPage(0);
+                  }}
+                />
               </Paper>
             )}
           </>

@@ -26,6 +26,7 @@ import {
 import { useSearchParams } from "react-router-dom";
 
 import LayoutPengajar from "../../components/pengajar/LayoutPengajar";
+import PaginasiTabel, { usePaginasi } from "../../components/PaginasiTabel";
 import { useProgresBelajar } from "../../context/ProgresBelajarContext";
 import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 import { dapatkanPeriodeAkademik } from "../../data/penilaianProgres";
@@ -514,6 +515,8 @@ export default function ProgresBelajar({
     filterKelas,
     indeksCabangSantri,
   ]);
+
+  const paginasi = usePaginasi(dataTampil);
 
   // ==================================================
   // TAMPILAN
@@ -1092,7 +1095,7 @@ export default function ProgresBelajar({
                     </TableCell>
                   </TableRow>
                 ) : dataTampil.length > 0 ? (
-                  dataTampil.map((santri, idx) => {
+                  paginasi.pagedItems.map((santri, idx) => {
                     const initials = String(
                       santri.nama ?? ""
                     )
@@ -1303,6 +1306,16 @@ export default function ProgresBelajar({
               </TableBody>
             </Table>
           </TableContainer>
+          <PaginasiTabel
+            count={dataTampil.length}
+            page={paginasi.page}
+            rowsPerPage={paginasi.rowsPerPage}
+            onPageChange={paginasi.setPage}
+            onRowsPerPageChange={(rows) => {
+              paginasi.setRowsPerPage(rows);
+              paginasi.setPage(0);
+            }}
+          />
 
           {/* FOOTER */}
 

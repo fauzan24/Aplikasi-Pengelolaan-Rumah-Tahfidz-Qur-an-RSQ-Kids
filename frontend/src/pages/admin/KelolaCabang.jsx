@@ -32,6 +32,7 @@ import {
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import LayoutAdmin from "../../components/admin/LayoutAdmin";
+import PaginasiTabel, { usePaginasi } from "../../components/PaginasiTabel";
 import {
   createCabang,
   deleteCabang,
@@ -86,7 +87,8 @@ export default function KelolaCabang({ onNavigate, onLogout }) {
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
-    return () => controller.abort();
+
+  return () => controller.abort();
   }, []);
 
   const cabangDenganStatistik = cabang.map((item) => ({
@@ -212,6 +214,8 @@ export default function KelolaCabang({ onNavigate, onLogout }) {
     </Stack>
   );
 
+  const paginasi = usePaginasi(cabangDenganStatistik);
+
   return (
     <LayoutAdmin onNavigate={onNavigate} onLogout={onLogout}>
       <Stack spacing={2.5} sx={{ width: "100%", maxWidth: 1180, mx: "auto", pb: 4 }}>
@@ -291,7 +295,7 @@ export default function KelolaCabang({ onNavigate, onLogout }) {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {cabangDenganStatistik.map((item) => (
+                  {paginasi.pagedItems.map((item) => (
                     <TableRow key={item.id} hover>
                       <TableCell sx={{ fontWeight: 700 }}>{item.nama}</TableCell>
                       <TableCell>{item.alamat || "-"}</TableCell>
@@ -311,6 +315,16 @@ export default function KelolaCabang({ onNavigate, onLogout }) {
                 </TableBody>
               </Table>
             </TableContainer>
+            <PaginasiTabel
+              count={cabangDenganStatistik.length}
+              page={paginasi.page}
+              rowsPerPage={paginasi.rowsPerPage}
+              onPageChange={paginasi.setPage}
+              onRowsPerPageChange={(rows) => {
+                paginasi.setRowsPerPage(rows);
+                paginasi.setPage(0);
+              }}
+            />
 
             <Stack spacing={1.25} sx={{ display: { xs: "flex", sm: "none" } }}>
               {cabangDenganStatistik.map((item) => (

@@ -1,5 +1,5 @@
+import { useState } from "react";
 import {
-  MenuBook,
   PeopleAltOutlined,
   SchoolOutlined,
   ClassOutlined,
@@ -13,10 +13,14 @@ import {
   SettingsOutlined,
   HowToRegOutlined,
   FactCheckOutlined,
+  ManageAccountsOutlined,
+  ExpandLess,
+  ExpandMore,
 } from "@mui/icons-material";
 
 import {
   Box,
+  Collapse,
   Drawer,
   IconButton,
   List,
@@ -29,29 +33,42 @@ import {
   Chip,
 } from "@mui/material";
 
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { usePeriodeAkademik } from "../../context/PeriodeAkademikContext";
 
-const menuAdmin = [
-  { label: "Beranda", to: "/admin/dashboard", icon: DashboardOutlined },
-  { label: "Data Santri", to: "/admin/data-santri", icon: PeopleAltOutlined },
-  { label: "Kelola Cabang", to: "/admin/kelola-cabang", icon: BusinessOutlined },
-  { label: "Data Pengajar", to: "/admin/data-pengajar", icon: SchoolOutlined },
-  { label: "Daftar Kelas", to: "/admin/daftar-kelas", icon: ClassOutlined },
-  { label: "Absensi Santri", to: "/admin/absensi", icon: HowToRegOutlined },
-  { label: "Input Nilai", to: "/admin/input-nilai", icon: EditOutlined },
-  { label: "Progres Belajar", to: "/admin/progres-belajar", icon: AssessmentOutlined },
-  { label: "Pembayaran SPP", to: "/admin/pembayaran-spp", icon: CreditCardOutlined },
+const grupMenuAdmin = [
   {
-    label: "Verifikasi Pembayaran SPP",
-    to: "/admin/verifikasi-pembayaran-spp",
-    icon: FactCheckOutlined,
+    id: "santri",
+    label: "Santri & Akademik",
+    icon: PeopleAltOutlined,
+    items: [
+      { label: "Data Santri", to: "/admin/data-santri", icon: PeopleAltOutlined },
+      { label: "Absensi Santri", to: "/admin/absensi", icon: HowToRegOutlined },
+      { label: "Input Nilai", to: "/admin/input-nilai", icon: EditOutlined },
+      { label: "Progres Belajar", to: "/admin/progres-belajar", icon: AssessmentOutlined },
+      { label: "Raport", to: "/admin/raport", icon: DescriptionOutlined },
+    ],
   },
-  { label: "Raport", to: "/admin/raport", icon: DescriptionOutlined },
   {
-    label: "Pengaturan Tahun Ajaran",
-    to: "/admin/pengaturan",
+    id: "manajemen",
+    label: "Manajemen Data",
+    icon: BusinessOutlined,
+    items: [
+      { label: "Kelola Cabang", to: "/admin/kelola-cabang", icon: BusinessOutlined },
+      { label: "Data Pengajar", to: "/admin/data-pengajar", icon: SchoolOutlined },
+      { label: "Daftar Kelas", to: "/admin/daftar-kelas", icon: ClassOutlined },
+      { label: "Kelola Akun", to: "/admin/kelola-akun", icon: ManageAccountsOutlined },
+    ],
+  },
+  {
+    id: "keuangan",
+    label: "Keuangan & Pengaturan",
     icon: SettingsOutlined,
+    items: [
+      { label: "Pembayaran SPP", to: "/admin/pembayaran-spp", icon: CreditCardOutlined },
+      { label: "Verifikasi Pembayaran SPP", to: "/admin/verifikasi-pembayaran-spp", icon: FactCheckOutlined },
+      { label: "Pengaturan Tahun Ajaran", to: "/admin/pengaturan", icon: SettingsOutlined },
+    ],
   },
 ];
 
@@ -59,7 +76,48 @@ const drawerWidth = 260;
 
 export default function SidebarAdmin({ isOpen = false, onClose }) {
   const isMobile = useMediaQuery("(max-width:900px)");
+  const { pathname } = useLocation();
   const { periode } = usePeriodeAkademik();
+  const [grupTerbuka, setGrupTerbuka] = useState(() => {
+    const aktif = grupMenuAdmin.find((grup) =>
+      grup.items.some((item) => pathname.startsWith(item.to))
+    );
+    return aktif ? { [aktif.id]: true } : { santri: true };
+  });
+
+  const toggleGrup = (id) => {
+    setGrupTerbuka((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const navItemSx = {
+    minHeight: 44,
+    px: 2,
+    borderRadius: "12px",
+    color: "#C2D9C7",
+    transition: "all 0.2s ease",
+    "& .MuiListItemIcon-root": {
+      minWidth: 34,
+      color: "#A2C1A8",
+      transition: "color 0.2s ease",
+    },
+    "& .MuiListItemText-primary": {
+      fontSize: "0.86rem",
+      fontWeight: 500,
+    },
+    "&:hover": {
+      backgroundColor: "rgba(255, 255, 255, 0.08)",
+      color: "#FFFFFF",
+      "& .MuiListItemIcon-root": { color: "#FFFFFF" },
+    },
+    "&.active": {
+      backgroundColor: "#2E6F40",
+      color: "#FFFFFF",
+      fontWeight: 700,
+      boxShadow: "0 4px 14px rgba(46, 111, 64, 0.4)",
+      "& .MuiListItemIcon-root": { color: "#FBBF24" },
+      "& .MuiListItemText-primary": { fontWeight: 700 },
+    },
+  };
 
   const content = (
     <Box
@@ -161,68 +219,81 @@ export default function SidebarAdmin({ isOpen = false, onClose }) {
       {/* Navigation List */}
       <List
         component="nav"
+        aria-label="Navigasi admin"
         disablePadding
         sx={{
           display: "flex",
           flexDirection: "column",
-          gap: 0.75,
+          gap: 0.5,
         }}
       >
-        {menuAdmin.map(({ label, to, icon: Icon }) => (
-          <ListItemButton
-            key={label}
-            component={NavLink}
-            to={to}
-            onClick={onClose}
-            sx={{
-              minHeight: 46,
-              px: 2,
-              borderRadius: "12px",
-              color: "#C2D9C7",
-              transition: "all 0.2s ease",
+        <ListItemButton
+          component={NavLink}
+          to="/admin/dashboard"
+          onClick={onClose}
+          sx={navItemSx}
+        >
+          <ListItemIcon>
+            <DashboardOutlined fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Beranda" />
+        </ListItemButton>
 
-              "& .MuiListItemIcon-root": {
-                minWidth: 36,
-                color: "#A2C1A8",
-                transition: "color 0.2s ease",
-              },
+        {grupMenuAdmin.map((grup) => {
+          const GrupIcon = grup.icon;
+          const terbuka = Boolean(grupTerbuka[grup.id]);
+          const adaAktif = grup.items.some((item) => pathname.startsWith(item.to));
 
-              "& .MuiListItemText-primary": {
-                fontSize: "0.88rem",
-                fontWeight: 500,
-              },
+          return (
+            <Box key={grup.id}>
+              <ListItemButton
+                onClick={() => toggleGrup(grup.id)}
+                aria-expanded={terbuka}
+                sx={{
+                  ...navItemSx,
+                  color: adaAktif ? "#FFFFFF" : "#C2D9C7",
+                  backgroundColor: adaAktif && !terbuka ? "rgba(46, 111, 64, 0.45)" : "transparent",
+                }}
+              >
+                <ListItemIcon sx={{ color: adaAktif ? "#FBBF24" : "#A2C1A8" }}>
+                  <GrupIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText
+                  primary={grup.label}
+                  slotProps={{
+                    primary: {
+                      sx: { fontWeight: adaAktif ? 700 : 600 },
+                    },
+                  }}
+                />
+                {terbuka ? (
+                  <ExpandLess fontSize="small" sx={{ color: "#A2C1A8" }} />
+                ) : (
+                  <ExpandMore fontSize="small" sx={{ color: "#A2C1A8" }} />
+                )}
+              </ListItemButton>
 
-              "&:hover": {
-                backgroundColor: "rgba(255, 255, 255, 0.08)",
-                color: "#FFFFFF",
-                "& .MuiListItemIcon-root": {
-                  color: "#FFFFFF",
-                },
-              },
-
-              "&.active": {
-                backgroundColor: "#2E6F40",
-                color: "#FFFFFF",
-                fontWeight: 700,
-                boxShadow: "0 4px 14px rgba(46, 111, 64, 0.4)",
-
-                "& .MuiListItemIcon-root": {
-                  color: "#FBBF24",
-                },
-
-                "& .MuiListItemText-primary": {
-                  fontWeight: 700,
-                },
-              },
-            }}
-          >
-            <ListItemIcon>
-              <Icon fontSize="small" />
-            </ListItemIcon>
-
-            <ListItemText primary={label} />
-          </ListItemButton>
-        ))}
+              <Collapse in={terbuka} timeout="auto" unmountOnExit>
+                <List component="div" disablePadding sx={{ display: "flex", flexDirection: "column", gap: 0.35, pl: 1.5, pt: 0.35 }}>
+                  {grup.items.map(({ label, to, icon: ItemIcon }) => (
+                    <ListItemButton
+                      key={to}
+                      component={NavLink}
+                      to={to}
+                      onClick={onClose}
+                      sx={{ ...navItemSx, minHeight: 40, px: 1.5 }}
+                    >
+                      <ListItemIcon sx={{ minWidth: 30 }}>
+                        <ItemIcon fontSize="small" />
+                      </ListItemIcon>
+                      <ListItemText primary={label} />
+                    </ListItemButton>
+                  ))}
+                </List>
+              </Collapse>
+            </Box>
+          );
+        })}
       </List>
 
       {/* Bottom Academic Year Widget */}

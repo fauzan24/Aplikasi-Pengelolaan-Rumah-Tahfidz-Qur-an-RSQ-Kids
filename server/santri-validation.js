@@ -40,6 +40,11 @@ function requiredId(value, field) {
   return id;
 }
 
+function optionalId(value, field) {
+  if (value == null || value === '') return null;
+  return requiredId(value, field);
+}
+
 function validateSantri(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw invalid('Data santri tidak valid.');
@@ -83,6 +88,7 @@ function validateSantri(input) {
     kontak,
     alamat: requiredText(input.alamat, 'Alamat', 65535),
     cabangId,
+    walisantriId: optionalId(input.walisantriId, 'Akun wali santri'),
   };
 }
 

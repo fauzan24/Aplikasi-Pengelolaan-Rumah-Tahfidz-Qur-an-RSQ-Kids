@@ -33,6 +33,7 @@ import {
   Typography,
 } from "@mui/material";
 import LayoutAdmin from "../../components/admin/LayoutAdmin";
+import PaginasiTabel, { usePaginasi } from "../../components/PaginasiTabel";
 import { getCabang } from "../../api/cabang";
 import { getKelas } from "../../api/kelas";
 import {
@@ -204,6 +205,8 @@ export default function DataPengajar({ onNavigate, onLogout }) {
 
     return cocokPencarian && cocokKategori && cocokCabang;
   });
+
+  const paginasi = usePaginasi(dataTampil);
 
   const kelasDiCabang = dataKelas.filter(
     (kelas) => String(kelas.cabangId) === form.cabangId,
@@ -695,7 +698,7 @@ export default function DataPengajar({ onNavigate, onLogout }) {
                     </TableCell>
                   </TableRow>
                 ) : dataTampil.length > 0 ? (
-                  dataTampil.map((pengajar, index) => (
+                  paginasi.pagedItems.map((pengajar, index) => (
                     <TableRow key={pengajar.id} hover>
                       <TableCell align="center" sx={{ color: "text.secondary" }}>
                         {index + 1}.
@@ -780,6 +783,16 @@ export default function DataPengajar({ onNavigate, onLogout }) {
               </TableBody>
             </Table>
           </TableContainer>
+          <PaginasiTabel
+            count={dataTampil.length}
+            page={paginasi.page}
+            rowsPerPage={paginasi.rowsPerPage}
+            onPageChange={paginasi.setPage}
+            onRowsPerPageChange={(rows) => {
+              paginasi.setRowsPerPage(rows);
+              paginasi.setPage(0);
+            }}
+          />
           <Box sx={{ px: 2.5, py: 1.5, borderTop: 1, borderColor: "divider" }}>
             <Typography variant="caption" color="text.secondary">
               Menampilkan {dataTampil.length} dari {dataPengajar.length} pengajar

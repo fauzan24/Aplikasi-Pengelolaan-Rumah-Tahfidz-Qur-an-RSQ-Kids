@@ -21,7 +21,10 @@ import AbsensiSantri from "./pages/admin/AbsensiSantri";
 import DataSantri from "./pages/admin/DataSantri";
 import DataPengajar from "./pages/admin/DataPengajar";
 import DaftarKelas from "./pages/admin/DaftarKelas";
+import DetailKelas from "./pages/admin/DetailKelas";
 import KelolaCabang from "./pages/admin/KelolaCabang";
+import KelolaAkun from "./pages/admin/KelolaAkun";
+import DetailAkun from "./pages/admin/DetailAkun";
 import PembayaranSPP from "./pages/admin/PembayaranSPP";
 import VerifikasiPembayaranSPP from "./pages/admin/VerifikasiPembayaranSPP";
 import RaportAdmin from "./pages/admin/RaportAdmin";
@@ -56,12 +59,18 @@ const halamanAwal = {
   walisantri: "/walisantri/dashboard",
 };
 
+const halamanAwalPengguna = (akun) =>
+  akun?.role === "walisantri" && !akun.santriId
+    ? "/walisantri/pendaftaran"
+    : halamanAwal[akun?.role] ?? "/login";
+
 // DAFTAR MENU NAVIGASI
 const ruteMenu = {
   admin: {
     Beranda: "/admin/dashboard",
     "Data Santri": "/admin/data-santri",
     "Kelola Cabang": "/admin/kelola-cabang",
+    "Kelola Akun": "/admin/kelola-akun",
     "Data Pengajar": "/admin/data-pengajar",
     "Daftar Kelas": "/admin/daftar-kelas",
     "Absensi Santri": "/admin/absensi",
@@ -144,7 +153,7 @@ function App() {
 
     setPengguna(akun);
 
-    navigate(halamanAwal[akun.role] ?? "/login", {
+    navigate(halamanAwalPengguna(akun), {
       replace: true,
     });
   };
@@ -189,7 +198,7 @@ function App() {
           element={
             pengguna ? (
               <Navigate
-                to={halamanAwal[pengguna.role] ?? "/login"}
+                to={halamanAwalPengguna(pengguna)}
                 replace
               />
             ) : (
@@ -224,6 +233,14 @@ function App() {
             path="kelola-cabang"
             element={<KelolaCabang {...pageProps} />}
           />
+          <Route
+            path="kelola-akun"
+            element={<KelolaAkun {...pageProps} />}
+          />
+          <Route
+            path="kelola-akun/:userId"
+            element={<DetailAkun {...pageProps} />}
+          />
 
           <Route
             path="kelola-cabang/:cabangId"
@@ -238,6 +255,10 @@ function App() {
           <Route
             path="daftar-kelas"
             element={<DaftarKelas {...pageProps} />}
+          />
+          <Route
+            path="daftar-kelas/:kelasId"
+            element={<DetailKelas {...pageProps} />}
           />
 
           <Route
@@ -416,7 +437,7 @@ function App() {
           path="*"
           element={
             <Navigate
-              to={halamanAwal[pengguna?.role] ?? "/"}
+              to={halamanAwalPengguna(pengguna) === "/login" ? "/" : halamanAwalPengguna(pengguna)}
               replace
             />
           }

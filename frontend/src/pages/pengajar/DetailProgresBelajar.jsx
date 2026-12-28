@@ -39,6 +39,7 @@ import {
 } from "@mui/material";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import LayoutPengajar from "../../components/pengajar/LayoutPengajar";
+import PaginasiTabel, { usePaginasi } from "../../components/PaginasiTabel";
 import { createProgres, deleteProgres, updateProgres } from "../../api/progres";
 import { getSantri } from "../../api/santri";
 import { isSantriWaitingList } from "../../utils/santriStatus";
@@ -321,6 +322,7 @@ export default function DetailProgresBelajar({
   });
   const aspekTerpilih = aspekCards.find((item) => item.key === jenisTerpilih);
   const progresTampil = daftarProgres.filter((item) => item.jenis === jenisTerpilih);
+  const paginasi = usePaginasi(progresTampil);
 
   const bukaTambah = () => {
     if (!jenisTerpilih || !periodeBisaDiubah) return;
@@ -742,7 +744,7 @@ export default function DetailProgresBelajar({
                       Memuat data progres belajar...
                     </TableCell>
                   </TableRow>
-                ) : progresTampil.length > 0 ? progresTampil.map((item, idx) => (
+                ) : progresTampil.length > 0 ? paginasi.pagedItems.map((item, idx) => (
                   <TableRow key={item.id} hover>
                     <TableCell align="center" sx={{ color: "#8E9E90", fontWeight: 600 }}>
                       {idx + 1}
@@ -858,6 +860,16 @@ export default function DetailProgresBelajar({
               </TableBody>
             </Table>
           </TableContainer>
+          <PaginasiTabel
+            count={progresTampil.length}
+            page={paginasi.page}
+            rowsPerPage={paginasi.rowsPerPage}
+            onPageChange={paginasi.setPage}
+            onRowsPerPageChange={(rows) => {
+              paginasi.setRowsPerPage(rows);
+              paginasi.setPage(0);
+            }}
+          />
         </Paper>}
       </Stack>
 
